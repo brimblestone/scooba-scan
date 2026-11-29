@@ -14,6 +14,7 @@ const copy = (from, to) => {
 const core = 'node_modules/tesseract.js-core/';
 execFileSync(process.execPath, ['tools/make-licenses.mjs'], { stdio: 'inherit' });
 copy('web/index.html', 'index.html');
+copy('web/app.js', 'app.js');
 copy('web/help.html', 'help.html');
 copy('web/licenses.txt', 'licenses.txt');
 for (const f of ['tesseract.min.js.LICENSE.txt', 'worker.min.js.LICENSE.txt']) copy('node_modules/tesseract.js/dist/' + f, 'vendor/tesseract/' + f);

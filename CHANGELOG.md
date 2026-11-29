@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.2 — 2026-11-29
+Security and storage fixes.
+- Only the details the app shows (Container ID, CAS number, name, location, amount) are saved on the phone, not the
+  whole CSV. An inventory saved by an earlier version is reduced the first time this version opens.
+- If saving or clearing the inventory fails, the app now says so instead of reporting success.
+- A Content-Security-Policy makes the browser block scripts and connections from any other site. The page script moved
+  to `app.js` so inline scripts can be forbidden.
+
 ## 1.5.1 — 2026-11-29
 Fixes for cases where scanning could point to the wrong bottle, or miss one.
 - FOUND now shows the picture the match was read from, not the live camera, which may have moved to a neighbouring

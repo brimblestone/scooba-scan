@@ -3,7 +3,7 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 1.5.1.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 1.5.2.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find mode** helps you locate a specific chemical on the shelf.
 
@@ -27,7 +27,9 @@ Everything runs on your device. The camera feed is processed in the browser by
 Nothing is uploaded and there is no backend or analytics.
 
 - The app's own files are downloaded from GitHub Pages which, like any website host, can see your connection (IP address).
-- Your inventory is kept in this browser's storage until you clear it.
+- Only the details the app shows (Container ID, CAS number, name, location, amount) are kept in this browser's storage,
+  until you clear it. The file itself and its other columns are not saved.
+- A Content-Security-Policy in the page tells the browser to block connections to any other site.
 - **Copy log** only copies a text report to your clipboard. It goes nowhere unless you paste and send it.
 
 ## Scan modes

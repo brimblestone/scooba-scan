@@ -41,6 +41,29 @@ test('inventory: tag lookup tolerates zero padding and different tag lengths', (
   assert.deepEqual(inv.lookupTag('0000099999'), []);
 });
 
+test('toSaved keeps only the details the app shows', () => {
+  const inv = Inventory.fromCsv('Chemical Name,CAS Number,Container ID,Location (space),Amount,Units,Chemical Owner,Notes,Manufacturer,Container Status\n' +
+    'Acetone,67-64-1,0000000001,Room 1,5,ml,OWNER-X,NOTE-X,MAKER-X,STATUS-X\n');
+  const saved = inv.toSaved();
+  assert.deepEqual(Object.keys(saved[0]).sort(), ['amount', 'cas', 'id', 'name', 'where']);
+  assert.ok(!/OWNER-X|NOTE-X|MAKER-X|STATUS-X/.test(JSON.stringify(saved)));
+});
+
+test('fromSaved rebuilds the same lookups', () => {
+  const inv = Inventory.fromCsv(CSV);
+  const back = Inventory.fromSaved(JSON.parse(JSON.stringify(inv.toSaved())));
+  assert.equal(back.size, inv.size);
+  assert.deepEqual(back.all, inv.all);
+  assert.equal(back.lookupBarcode('0000000123')[0].name, 'Acetone, ACS');
+  assert.equal(back.search('67641')[0].cas, '67-64-1');
+});
+
+test('fromSaved rejects unusable data and drops unexpected fields', () => {
+  for (const bad of [undefined, null, 'text', [], [{ name: 'no id' }]]) assert.throws(() => Inventory.fromSaved(bad));
+  const inv = Inventory.fromSaved([{ id: '0000000001', owner: 'x' }]);
+  assert.deepEqual(inv.all[0], { id: '0000000001', cas: '', name: '', amount: '', where: '' });
+});
+
 test('lookupBarcode: padded tags and exact IDs match', () => {
   const inv = Inventory.fromCsv(CSV);
   assert.equal(inv.lookupBarcode('0000000123')[0].name, 'Acetone, ACS');

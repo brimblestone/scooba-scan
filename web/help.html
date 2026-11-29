@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f14">
 <title>Scooba Scan: how to use</title>
@@ -46,7 +47,8 @@ The camera can misread text, and the inventory file can be out of date. This app
   <li>Get the file onto your phone through a private route your lab allows, such as AirDrop or the lab's cloud drive, and save it to your files.</li>
   <li>Tap <strong>Load inventory CSV</strong> and choose it.</li>
 </ol>
-<p>The file stays on your phone and is never uploaded. The start screen shows when you loaded it and warns after 30 days.
+<p>The file is never uploaded. Only what the app shows (Container ID, CAS number, name, location and amount) is saved on your phone.
+If the start screen says the inventory was <strong>not saved</strong>, it will be gone when you close the app. The start screen shows when you loaded it and warns after 30 days.
 That date is when it was loaded, not when it was exported, so export a fresh copy each time. Do not post the file or share it publicly.</p>
 
 <h2>3. Scan</h2>

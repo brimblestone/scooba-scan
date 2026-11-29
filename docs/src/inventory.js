@@ -5,8 +5,10 @@ import { parseCsv } from './csv.js';
 // Column names of the lab's chemical-container export. Matching is case-insensitive.
 const COLS = {
   id: 'Container ID', cas: 'CAS Number', name: 'Chemical Name', space: 'Location (space)', bench: 'Bench',
-  shelf: 'Shelf', note: 'Specific Location Note', maker: 'Manufacturer', amount: 'Amount', units: 'Units', status: 'Container Status',
+  shelf: 'Shelf', note: 'Specific Location Note', amount: 'Amount', units: 'Units',
 };
+// The only details kept for a container (in memory and on the phone). Every other column of the file is dropped.
+const KEPT = ['id', 'cas', 'name', 'amount', 'where'];
 
 // Columns a file must have to be accepted as the inventory.
 const REQUIRED = ['id', 'cas', 'name'];
@@ -47,8 +49,8 @@ export function toContainer(row) {
   const amount = raw.includes('.') ? raw.replace(/\.?0+$/, '') || raw : raw;
   const where = [pick(row, 'space'), pick(row, 'bench') && `bench ${pick(row, 'bench')}`, pick(row, 'shelf') && `shelf ${pick(row, 'shelf')}`, pick(row, 'note')].filter(Boolean);
   return {
-    id: pick(row, 'id'), cas: pick(row, 'cas'), name: pick(row, 'name'), maker: pick(row, 'maker'),
-    amount: [amount, pick(row, 'units')].filter(Boolean).join(' '), where: where.join(' · '), status: pick(row, 'status'),
+    id: pick(row, 'id'), cas: pick(row, 'cas'), name: pick(row, 'name'),
+    amount: [amount, pick(row, 'units')].filter(Boolean).join(' '), where: where.join(' · '),
   };
 }
 
@@ -120,6 +122,17 @@ export class Inventory {
     if (missing.length) throw new Error('Not the chemical container export (.csv). Missing column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.');
     const inv = new Inventory(rows.map(toContainer));
     if (!inv.byTag.size) throw new Error('No row in that file has a Container ID.');
+    return inv;
+  }
+
+  /** What to save on the phone: only the kept details of each container, never the file itself. */
+  toSaved() { return this.all.map((c) => Object.fromEntries(KEPT.map((k) => [k, c[k]]))); }
+
+  /** Rebuild from saved details. Throws if there is nothing usable. */
+  static fromSaved(list) {
+    if (!Array.isArray(list) || !list.length) throw new Error('The saved list is empty.');
+    const inv = new Inventory(list.map((c) => Object.fromEntries(KEPT.map((k) => [k, String(c?.[k] ?? '')]))));
+    if (!inv.byTag.size) throw new Error('The saved list has no Container IDs.');
     return inv;
   }
 
