@@ -41,6 +41,27 @@ test('inventory: tag lookup tolerates zero padding and different tag lengths', (
   assert.deepEqual(inv.lookupTag('0000099999'), []);
 });
 
+test('lookupBarcode: padded tags and exact IDs match', () => {
+  const inv = Inventory.fromCsv(CSV);
+  assert.equal(inv.lookupBarcode('0000000123')[0].name, 'Acetone, ACS');
+  assert.equal(inv.lookupBarcode('0000000456')[0].cas, '64-17-5'); // 10-digit barcode, 11-digit id in the file
+  assert.equal(inv.lookupBarcode('000789')[0].cas, '7647-14-5');   // old 6-digit label, exactly as in the file
+  assert.equal(inv.lookupBarcode('c-90000001')[0].name, 'Odd id');
+});
+
+test('lookupBarcode: short vendor or lot numbers are not lab containers', () => {
+  const inv = Inventory.fromCsv('Chemical Name,CAS Number,Container ID\nSodium thing,7647-14-5,0000045017\n');
+  for (const scanned of ['45017', '045017', '0045017', '00045017', '1000045017', '4501', ''])
+    assert.deepEqual(inv.lookupBarcode(scanned), [], scanned);
+  assert.equal(inv.lookupBarcode('0000045017').length, 1);
+  assert.equal(inv.lookupTag('45017').length, 1); // typing the number in Find still works
+});
+
+test('lookupBarcode: padded tags still match if a spreadsheet stripped the zeros from the file', () => {
+  const inv = Inventory.fromCsv('Chemical Name,CAS Number,Container ID\nSodium thing,7647-14-5,45017\n');
+  assert.equal(inv.lookupBarcode('0000045017').length, 1);
+});
+
 test('inventory: CAS lookup and tidy location/amount', () => {
   const inv = Inventory.fromCsv(CSV);
   const c = inv.lookupCas('67-64-1')[0];

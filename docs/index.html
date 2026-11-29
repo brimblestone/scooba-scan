@@ -20,6 +20,10 @@
   /* The camera fills the whole screen. */
   #stage { position:fixed; inset:0; background:#000; }
   video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  /* While FOUND is showing, the picture that was read covers the camera. */
+  #snap { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  #snap.boxed { object-fit:contain; background:#000; }
+  #stage.found #snap { display:block; }
   #flash { position:absolute; inset:0; border:5px solid var(--ok); opacity:0; transition:opacity .5s; pointer-events:none; }
   #flash.on { opacity:1; transition:none; }
 
@@ -100,7 +104,9 @@
   #findResults button { width:100%; text-align:left; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:2px; font-size:14px; }
   #findResults .n { font-weight:600; font-size:16px; }
   #findResults small { color:var(--dim); font-size:13px; }
-  #found { display:none; position:absolute; left:12px; right:12px; top:calc(var(--top) + 112px); padding:14px 16px; border-radius:16px; background:rgba(14,60,40,.96); border:2px solid var(--ok); box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  /* At the bottom, with the sheet put away, so the picture that was read stays visible above it. */
+  #stage.found #sheet { display:none; }
+  #found { display:none; position:absolute; left:12px; right:12px; bottom:calc(var(--bottom) + 12px); padding:14px 16px; border-radius:16px; background:rgba(14,60,40,.96); border:2px solid var(--ok); box-shadow:0 8px 30px rgba(0,0,0,.5); }
   #found.show { display:grid; gap:4px; }
   #found .big { font-size:26px; font-weight:800; color:var(--ok); }
   #found .nm { font-size:19px; font-weight:600; }
@@ -129,6 +135,7 @@
 <body>
 <div id="stage">
   <video id="video" playsinline muted autoplay></video>
+  <img id="snap" alt="The picture the match was read from">
   <div id="reticle"><span>Line the CAS number up inside the box</span></div>
   <div id="flash"></div>
   <div id="top">
@@ -156,6 +163,7 @@
     <div class="nm" id="foundName"></div>
     <div class="wh" id="foundWhere"></div>
     <div class="ot" id="foundOthers"></div>
+    <div class="ot">⚠ This is the picture that was read. Check the printed label before taking the bottle.</div>
     <div class="row"><button id="keepLooking">Keep looking</button><button class="alt" id="doneFind">Done</button></div>
   </div>
 
@@ -203,7 +211,7 @@
       <button class="sm" id="copy">Copy log</button>
     </div>
     <div class="row"><a href="help.html" target="_blank" rel="noopener">How to use</a><a href="licenses.txt" target="_blank" rel="noopener">Open-source licenses</a></div>
-    <div id="build" data-build="v1.5.0 2026-11-29 21:51Z">Scooba Scan</div>
+    <div id="build" data-build="v1.5.1 2026-11-29 22:30Z">Scooba Scan</div>
   </div>
 
   <div id="findPanel">
@@ -287,7 +295,7 @@ async function restoreInventory() {
 function describe(d) {
   if (!inventory) return null;
   if (d.kind === 'barcode') {
-    const rows = inventory.lookupTag(d.value);
+    const rows = inventory.lookupBarcode(d.value);
     if (rows.length) {
       const c = rows[0];
       const lines = [[c.name, c.cas].filter(Boolean).join(' · '), [c.where, c.amount].filter(Boolean).join(' · ')].filter(Boolean);
@@ -428,7 +436,7 @@ async function barcodeLoop() {
       try {
         const hits = await decodeBarcodes();
         barMs.push(performance.now() - t); while (barMs.length > 20) barMs.shift();
-        for (const h of hits) record('barcode', h.text, h.format, performance.now() - t);
+        for (const h of hits) record('barcode', h.text, h.format, { canvas: bcanvas, at: t, boxed: false });
       } catch (e) { status('Barcode error: ' + (e && e.message || e)); await new Promise((r) => setTimeout(r, 1000)); }
       barTimes.push(performance.now()); while (barTimes.length > 20) barTimes.shift();
     }
@@ -491,9 +499,11 @@ async function ocrLane(lane, canvas) {
     if (tooBlurry(s)) { skipped++; await new Promise((r) => setTimeout(r, 30)); continue; }
     if ($('psm').value !== lastPsm) { lastPsm = $('psm').value; await worker.setParameters({ tessedit_pageseg_mode: lastPsm }); }
     // Zoom only pays off on a small box; enlarging a whole frame is slow, so the full frame is read at native size.
-    const zoom = $('useCrop').checked ? Number($('ocrScale').value) : 1;
+    const boxed = $('useCrop').checked;
+    const zoom = boxed ? Number($('ocrScale').value) : 1;
     const outW = Math.min(2600, Math.round(rect.w * zoom));
     canvas.width = outW; canvas.height = Math.round(outW * rect.h / rect.w);
+    const takenAt = performance.now();
     ctx.drawImage(video, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
     const t = performance.now();
     let data;
@@ -503,14 +513,15 @@ async function ocrLane(lane, canvas) {
     ocrTimes.push({ at: performance.now(), ms }); while (ocrTimes.length > 12) ocrTimes.shift();
     const found = extractCas(data.text);
     log.push({ t: Math.round(performance.now() - t0), ms: Math.round(ms), size: `${canvas.width}x${canvas.height}`, sharp: Math.round(s), cas: found.map((f) => `${f.cas}${f.tier === 'fuzzy' ? '?' : ''}`) });
-    for (const f of found) record('cas', f.cas, f.tier, ms);
+    for (const f of found) record('cas', f.cas, f.tier, { canvas, at: takenAt, boxed });
   }
 }
 
 // ---- detections list + HUD ---------------------------------------------------
-function record(kind, value, sub, ms) {
+// frame: the picture this was read from, { canvas, at: when it was taken, boxed: only the on-screen box }
+function record(kind, value, sub, frame) {
   if (kind === 'barcode' && TAG_FORMATS.includes(sub)) lastTagAt = performance.now();
-  if (target && !scanPaused) { const m = evalMatch(kind, value); if (m) onFound(m, kind, value); }
+  if (target && !scanPaused && frame.at >= matchSince) { const m = evalMatch(kind, value); if (m) onFound(m, kind, value, frame); }
   const key = `${kind}:${value}`;
   const now = Math.round(performance.now() - t0);
   const d = detections.get(key);
@@ -652,6 +663,7 @@ let target = null;       // { label, casLabel, cas: Set, tags: Set, containers: 
 let scanPaused = false;  // true after a match, until "Keep looking"
 let seenTags = new Set(); // tags already found for this target, skipped after "Keep looking" so the same bottle isn't re-found
 let casQuietUntil = 0;    // after a find by CAS text, ignore further CAS-text matches for a few seconds
+let matchSince = 0;       // pictures taken before this (an earlier search, or before "Keep looking") cannot match
 let actx = null;
 const unlockAudio = () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} };
 // A short rising fanfare (C-E-G-C) played with Web Audio; the last note rings out.
@@ -704,6 +716,7 @@ function celebrate() {
 }
 function endCelebration() {
   celebrating = false;
+  $('snap').removeAttribute('src');
   const cv = $('confetti'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   if (running) video.play().catch(() => {}); // un-freeze the camera
 }
@@ -712,12 +725,12 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 function targetInfo(t) {
   const n = t.containers.length;
-  return [t.casLabel, n ? plural(n, 'container') + ' in inventory' : '', whereOf(t.containers) && 'Try: ' + whereOf(t.containers),
-    mode === 'fast' && 'Fast mode reads tags only, so a bottle with no tag will not be found.'].filter(Boolean).join(' · ');
+  return [t.casLabel, n ? plural(n, 'container') + ' in inventory' : '', whereOf(t.containers) && 'Try: ' + whereOf(t.containers), t.rule,
+    mode === 'fast' && t.cas.size && 'Fast mode reads tags only, so a bottle with no tag will not be found.'].filter(Boolean).join(' · ');
 }
 
 function setTarget(t) {
-  target = t; scanPaused = false; seenTags = new Set(); casQuietUntil = 0;
+  target = t; scanPaused = false; seenTags = new Set(); casQuietUntil = 0; matchSince = performance.now();
   endCelebration();
   if (!running) $('start').textContent = t ? 'Start scanning' : 'Start camera';
   detections.clear(); render();
@@ -734,22 +747,28 @@ function setTarget(t) {
     status(running ? 'Scanning. Hold a bottle in view, tag or label facing the camera.' : 'Idle. Tap “Start camera”.');
   }
 }
-const targetFromResult = (r) => ({ label: r.label, casLabel: r.cas || '', cas: new Set(r.cas ? [r.cas] : []), tags: new Set(r.kind === 'tag' ? [normTag(r.tag)] : []), containers: r.containers });
+// What counts as found. A tag-number search means that one bottle. A chemical with a CAS means any bottle of it, by
+// tag or printed CAS. A chemical without a CAS can only be recognised by its containers' tags.
+function targetFromResult(r) {
+  const byTag = r.kind === 'tag' || !r.cas;
+  const tags = byTag ? r.containers.map((c) => c.id).filter(Boolean).map(normTag) : [];
+  return { label: r.label, casLabel: r.cas || '', cas: new Set(byTag ? [] : [r.cas]), tags: new Set(tags), containers: r.containers,
+    rule: r.kind === 'tag' ? 'Only tag ' + r.tag + ' counts' : !r.cas ? 'No CAS number: found by tag only' : '' };
+}
 
 // Does this read identify the target? Returns { container? } or null.
 function evalMatch(kind, value) {
   if (kind === 'barcode') {
     if (seenTags.has(normTag(value))) return null;
-    if (target.tags.has(normTag(value))) return { container: inventory ? inventory.lookupTag(value)[0] : null };
-    const rows = inventory ? inventory.lookupTag(value) : [];
-    const hit = rows.find((c) => c.cas && target.cas.has(c.cas));
+    const rows = inventory ? inventory.lookupBarcode(value) : [];
+    const hit = rows.find((c) => target.tags.has(normTag(c.id)) || (c.cas && target.cas.has(c.cas)));
     return hit ? { container: hit } : null;
   }
   // A CAS text read must equal the target exactly (repaired "fuzzy" reads are safe to accept because the target is known).
   return target.cas.has(value) && performance.now() > casQuietUntil ? {} : null;
 }
 
-function onFound(m, kind, value) {
+function onFound(m, kind, value, frame) {
   if (scanPaused) return;
   scanPaused = true;
   if (kind === 'barcode') seenTags.add(normTag(value)); else casQuietUntil = performance.now() + 5000;
@@ -759,7 +778,11 @@ function onFound(m, kind, value) {
   $('foundWhere').textContent = c ? [c.id, c.where, c.amount].filter(Boolean).join(' · ')
     : 'Matched the CAS text ' + value + (whereOf(target.containers) ? ' · Try: ' + whereOf(target.containers) : '');
   const others = target.containers.filter((x) => !c || x.id !== c.id);
-  $('foundOthers').textContent = others.length ? plural(others.length, 'other container') + ' with this CAS' + (whereOf(others) ? ': ' + whereOf(others) : '') : '';
+  $('foundOthers').textContent = others.length ? plural(others.length, 'other container') + (target.casLabel ? ' with this CAS' : ' of this chemical') + (whereOf(others) ? ': ' + whereOf(others) : '') : '';
+  // Show the picture the match came from, not the live camera: reading text takes long enough for the phone to have
+  // moved on to a neighbouring bottle. (toDataURL runs now, before the reader reuses this canvas.)
+  $('snap').classList.toggle('boxed', frame.boxed);
+  $('snap').src = frame.canvas.toDataURL('image/jpeg', 0.85);
   $('found').classList.add('show'); $('stage').classList.add('found');
   status('Found it. Tap “Keep looking” for another, or “Done”.');
 }
@@ -816,7 +839,7 @@ $('tgtClear').addEventListener('click', () => setTarget(null));
 $('doneFind').addEventListener('click', () => setTarget(null));
 $('keepLooking').addEventListener('click', () => {
   endCelebration();
-  scanPaused = false; $('found').classList.remove('show'); $('stage').classList.remove('found');
+  scanPaused = false; matchSince = performance.now(); $('found').classList.remove('show'); $('stage').classList.remove('found');
   status(scanMessage());
   resumeCamera();
 });

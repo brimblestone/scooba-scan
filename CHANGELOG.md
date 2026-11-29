@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.1 — 2026-11-29
+Fixes for cases where scanning could point to the wrong bottle, or miss one.
+- FOUND now shows the picture the match was read from, not the live camera, which may have moved to a neighbouring
+  bottle while the text was being read. The banner asks you to check the printed label. Pictures taken before a search
+  started, or before "Keep looking", can no longer match. The banner moved to the bottom and the sheet is put away
+  while it shows, so the picture stays visible.
+- A scanned barcode is taken for a lab tag only if it is zero-padded (9-11 digits) or exactly a Container ID of six or
+  more characters, so short vendor and lot numbers are no longer identified as lab containers. Typed searches still
+  ignore leading zeros.
+- Chemicals without a CAS number can now be found, by their containers' tags.
+- Searching a tag number now finds only that bottle, not every bottle of the same chemical.
+
 ## 1.5.0 — 2026-11-29
 Getting ready for lab testing.
 - A file that is not the inventory export is refused with the missing columns named, and the current inventory is kept.

@@ -3,7 +3,7 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 1.5.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 1.5.1.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find mode** helps you locate a specific chemical on the shelf.
 
@@ -40,9 +40,12 @@ Your choice is remembered.
 ## Find a chemical
 Tap the 🔍 button, type a chemical name, CAS number or tag number, and pick the match. The page tells you how many
 containers you have and where to look first. Then tap **Start scanning** and pan across the shelf: when a matching
-bottle's tag (or CAS text) is seen, scanning stops, the camera freezes on the bottle, and you get confetti, a fanfare and
+bottle's tag (or CAS text) is seen, scanning stops, the screen shows the picture that was read, and you get confetti, a fanfare and
 a green FOUND banner with its location. **Keep looking** finds the next
 container; **Done** ends the search. The inventory CSV is needed to search by name.
+A tag-number search finds only that bottle; chemicals without a CAS are found by their tags. Check the printed label
+before taking the bottle. Scanned barcodes count as lab tags only if they are zero-padded (for example `0000012345`)
+or exactly a Container ID of six or more characters.
 
 ## Full-screen on your phone
 The camera fills the screen and the latest reads appear in a sheet at the bottom (tap its header to see more;

@@ -11,6 +11,9 @@ const COLS = {
 // Columns a file must have to be accepted as the inventory.
 const REQUIRED = ['id', 'cas', 'name'];
 
+// A printed institution tag: zero-padded to 9-11 digits.
+const PADDED_TAG = /^000[0-9]{6,8}$/;
+
 /** Days after which a loaded inventory is flagged as possibly out of date. */
 export const STALE_DAYS = 30;
 
@@ -53,7 +56,9 @@ export class Inventory {
   constructor(containers = []) {
     this.byTag = new Map();
     this.byCas = new Map();
+    this.byId = new Map(); // Container ID exactly as written (upper-cased), for barcodes that are not zero-padded tags
     for (const c of containers) {
+      if (c.id) { const k = c.id.toUpperCase(); (this.byId.get(k) || this.byId.set(k, []).get(k)).push(c); }
       if (c.id) { const k = normTag(c.id); (this.byTag.get(k) || this.byTag.set(k, []).get(k)).push(c); }
       if (c.cas) (this.byCas.get(c.cas) || this.byCas.set(c.cas, []).get(c.cas)).push(c);
     }
@@ -118,8 +123,19 @@ export class Inventory {
     return inv;
   }
 
-  /** Containers whose tag matches a barcode's text (usually 0 or 1). */
+  /** Containers whose tag number matches, ignoring leading zeros (usually 0 or 1). For typed searches. */
   lookupTag(text) { return this.byTag.get(normTag(text)) || []; }
+
+  /**
+   * Containers that a SCANNED barcode identifies. Stricter than lookupTag, because vendors print short catalog and lot
+   * numbers that equal a lab tag once zeros are ignored. A scan counts only if it is a zero-padded lab tag, or is
+   * exactly a Container ID of six or more characters.
+   */
+  lookupBarcode(text) {
+    const s = String(text ?? '').trim().toUpperCase();
+    if (PADDED_TAG.test(s)) return this.lookupTag(s);
+    return s.length >= 6 ? this.byId.get(s) || [] : [];
+  }
 
   /** All containers holding a given CAS number. */
   lookupCas(cas) { return this.byCas.get(cas) || []; }
