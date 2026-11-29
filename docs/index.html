@@ -35,7 +35,17 @@
   .chip b { color:var(--bar); font-weight:600; }
   #gear { flex:none; width:40px; height:40px; border-radius:12px; border:1px solid var(--line); background:rgba(11,15,20,.72); color:var(--text); font-size:20px; backdrop-filter:blur(6px); }
 
-  #start { position:absolute; inset:0; margin:auto; width:220px; height:60px; font-size:18px; font-weight:600; border:0; border-radius:14px; background:var(--bar); color:#04111f; }
+  /* Start screen: the start button plus inventory loading, between the search bar and the bottom sheet. */
+  #startScreen { position:absolute; left:16px; right:16px; top:calc(var(--top) + 116px); bottom:36dvh; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; overflow-y:auto; }
+  #startScreen > :first-child { margin-top:auto; }
+  #startScreen > :last-child { margin-bottom:auto; }
+  #startScreen > * { flex:none; }
+  #start { width:220px; height:60px; font-size:18px; font-weight:600; border:0; border-radius:14px; background:var(--bar); color:#04111f; }
+  .invinfo { color:var(--dim); font-size:13px; max-width:320px; overflow-wrap:anywhere; }
+  .invinfo.warn { color:var(--warn); }
+  .privacy { margin:0; max-width:320px; padding:8px 12px; border:1px solid var(--ok); border-radius:10px; background:rgba(61,220,151,.1); font-size:13px; }
+  .privacy b { display:block; color:var(--ok); font-size:14px; }
+  #startScreen a, #panel a { color:var(--bar); font-size:13px; padding:4px; }
 
   /* Bottom sheet: the latest reads, big. Tap the header to see more. */
   #sheet { position:absolute; left:0; right:0; bottom:0; max-height:36dvh; display:flex; flex-direction:column; background:rgba(11,15,20,.88); border-top:1px solid var(--line); border-radius:18px 18px 0 0; backdrop-filter:blur(10px); padding-bottom:var(--bottom); transition:max-height .2s; }
@@ -131,7 +141,13 @@
     <button id="gear" aria-label="Settings">⚙︎</button>
   </div>
   <button id="findBtn" type="button"><span class="ico">🔍</span><span id="findLabel">Find a chemical — name or CAS</span></button>
-  <button id="start">Start camera</button>
+  <div id="startScreen">
+    <button id="start">Start camera</button>
+    <div class="invinfo" id="invSummary" role="status"></div>
+    <label class="filebtn"><span class="invLabel">Load inventory CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
+    <p class="privacy"><b>🔒 No data is sent to the cloud</b>Camera, scans and inventory stay on this phone.</p>
+    <a href="help.html" target="_blank" rel="noopener">How to use · always check the printed label before using a chemical</a>
+  </div>
 
   <canvas id="confetti"></canvas>
 
@@ -169,9 +185,10 @@
     </div>
     <h2>Lab inventory</h2>
     <div class="row">
-      <label class="filebtn">Load inventory CSV<input type="file" id="invFile" accept=".csv,text/csv,text/plain"></label>
+      <label class="filebtn"><span class="invLabel">Load inventory CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
       <button class="sm" id="invClear">Clear inventory</button>
     </div>
+    <div class="invinfo" id="invInfo" role="status"></div>
     <h2>Tuning</h2>
     <div class="row">
       <label>Camera
@@ -185,7 +202,8 @@
       <button class="sm" id="reset">Reset list</button>
       <button class="sm" id="copy">Copy log</button>
     </div>
-    <div id="build" data-build="v1.4.0 2026-11-25 17:07Z">Scooba Scan</div>
+    <div class="row"><a href="help.html" target="_blank" rel="noopener">How to use</a><a href="licenses.txt" target="_blank" rel="noopener">Open-source licenses</a></div>
+    <div id="build" data-build="v1.5.0 2026-11-29 21:51Z">Scooba Scan</div>
   </div>
 
   <div id="findPanel">
@@ -202,7 +220,7 @@
 <script src="./vendor/tesseract/tesseract.min.js"></script>
 <script type="module">
 import { extractCas, isValidCas } from './src/cas.js';
-import { Inventory, normTag } from './src/inventory.js';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -226,21 +244,44 @@ async function kv(mode, key, value) {
     });
   } catch { return undefined; } // private mode etc.: still works for this session
 }
-function setInventory(inv, label) {
-  inventory = inv;
+let invMeta = null;  // { name, savedAt } of the loaded file
+let invError = '';   // why the last file was refused (shown until a good one is loaded)
+// The inventory's size, load date and file name, on the start screen and in settings.
+function showInventoryInfo() {
+  let text = 'No inventory loaded. Load your lab’s CSV to see chemical names and locations.', warn = false;
+  if (inventory && invMeta) {
+    const days = ageInDays(invMeta.savedAt);
+    const when = new Date(invMeta.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    warn = days >= STALE_DAYS;
+    text = `${inventory.size} containers · loaded ${when} (${days === 0 ? 'today' : days === 1 ? '1 day ago' : days + ' days ago'}) from ${invMeta.name}`
+      + (warn ? '. It may be out of date: load a fresh export.' : '');
+  }
+  if (invError) { text = invError + (inventory ? ' Your current inventory was kept: ' + text : ''); warn = true; }
+  for (const id of ['invSummary', 'invInfo']) { $(id).textContent = text; $(id).classList.toggle('warn', warn); }
+  document.querySelectorAll('.invLabel').forEach((el) => (el.textContent = inventory ? 'Replace inventory CSV' : 'Load inventory CSV'));
+}
+function setInventory(inv, meta, label) {
+  inventory = inv; invMeta = meta; invError = '';
   $('s-inv').textContent = inv ? String(inv.size) : 'none';
   if (label) status(label);
+  showInventoryInfo();
+  if (target) $('tgtInfo').textContent = targetInfo(target);
   render();
 }
 async function loadInventoryText(text, name) {
-  const inv = Inventory.fromCsv(text);
-  if (!inv.size) throw new Error('No rows found. Is this the chemical container export (.csv)?');
-  setInventory(inv, 'Inventory loaded: ' + inv.size + ' containers from ' + name + '. Stored on this device only.');
-  await kv('put', 'inventory', { text, name, savedAt: Date.now() });
+  const inv = Inventory.fromCsv(text); // throws for a wrong file, before anything is replaced
+  const savedAt = Date.now();
+  setInventory(inv, { name, savedAt }, 'Inventory loaded: ' + inv.size + ' containers. Stored on this device only.');
+  await kv('put', 'inventory', { text, name, savedAt });
 }
 async function restoreInventory() {
   const saved = await kv('get', 'inventory');
-  if (saved && saved.text) setInventory(Inventory.fromCsv(saved.text), 'Inventory restored: ' + saved.name);
+  if (!saved || !saved.text) return;
+  try {
+    setInventory(Inventory.fromCsv(saved.text), { name: saved.name, savedAt: saved.savedAt }, 'Inventory restored: ' + saved.name);
+  } catch (e) { // a wrong file saved by an older version
+    invError = 'The saved inventory could not be read. ' + e.message + ' Load the export again.'; status(invError); showInventoryInfo();
+  }
 }
 // What the inventory says about a detection: { lines: [...], unknown: bool } or null
 function describe(d) {
@@ -293,6 +334,55 @@ async function startCamera() {
   await video.play();
   await new Promise((r) => (video.videoWidth ? r() : video.addEventListener('loadedmetadata', r, { once: true })));
   $('s-cam').textContent = `${video.videoWidth}×${video.videoHeight}`;
+  // The system can take the camera away (a call, another app). Get it back when the page is in front again.
+  const mine = stream;
+  mine.getVideoTracks()[0].addEventListener('ended', () => setTimeout(() => { if (stream === mine) resumeCamera(); }, 500));
+}
+
+// ---- keeping the screen on, and recovering after switching apps -------------
+// Hands-free scanning must not let the screen dim and lock. The browser drops the lock whenever the page is hidden,
+// so it is requested again on return (and on the next tap, if the first request was refused).
+let wakeLock = null, wakePending = false;
+async function keepAwake() {
+  if (!running || wakeLock || wakePending || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  wakePending = true;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch {} // e.g. refused in low-power mode: scanning still works
+  wakePending = false;
+}
+
+let restarting = false, restarts = 0;
+const scanMessage = () => (target ? 'Scanning for ' + target.label + '…' : 'Scanning. Hold a bottle in view, tag or label facing the camera.');
+// After switching apps an iPhone can come back with the picture frozen or the camera gone. Try to resume it, and
+// start the camera afresh if no new picture arrives. `force` restarts without checking (the "Restart camera" button).
+async function resumeCamera(force = false) {
+  // While a FOUND frame is frozen, leave it; "Keep looking" calls this again.
+  if (!running || restarting || document.visibilityState !== 'visible' || (scanPaused && !force)) return;
+  restarting = true;
+  try {
+    const track = stream && stream.getVideoTracks()[0];
+    let dead = force || !track || track.readyState === 'ended';
+    if (!dead) {
+      video.play().catch(() => {});
+      const before = video.currentTime;
+      await new Promise((r) => setTimeout(r, 1500));
+      if (document.visibilityState !== 'visible' || scanPaused) return;
+      dead = video.currentTime === before || track.muted || track.readyState === 'ended';
+    }
+    if (dead) {
+      status('Restarting the camera…');
+      await startCamera();
+      restarts++;
+      $('startScreen').style.display = 'none';
+      status(scanMessage());
+    }
+  } catch (e) {
+    $('startScreen').style.display = ''; $('start').disabled = false; $('start').textContent = 'Restart camera';
+    status('The camera stopped: ' + (e && e.message || e));
+  } finally { restarting = false; }
 }
 
 // ---- barcode (zxing-cpp compiled to WebAssembly) ------------------------------
@@ -520,13 +610,14 @@ function applyMode() {
 // ---- wiring -----------------------------------------------------------------
 $('start').addEventListener('click', async () => {
   unlockAudio(); // sounds need a tap to be allowed on iPhone
+  if (running) { resumeCamera(true); keepAwake(); return; } // "Restart camera": the scan loops are still running
   $('start').disabled = true; status('Starting camera…');
   try {
     await startCamera();
-    $('start').style.display = 'none';
+    $('startScreen').style.display = 'none';
     running = true; t0 = performance.now();
-    const scanMsg = target ? 'Scanning for ' + target.label + '…' : 'Scanning. Hold a bottle in view, tag or label facing the camera.';
-    status(scanMsg + (MODES[mode].workers ? ' (text reader loading…)' : ''));
+    status(scanMessage() + (MODES[mode].workers ? ' (text reader loading…)' : ''));
+    keepAwake();
     barcodeLoop();  // tags are read right away...
     applyMode();    // ...while the text reader (if this mode uses one) loads in the background and joins in when ready
   } catch (e) {
@@ -534,18 +625,23 @@ $('start').addEventListener('click', async () => {
   }
 });
 $('camRes').addEventListener('change', async () => { if (stream) { await startCamera(); } });
-$('invFile').addEventListener('change', async (e) => {
+document.querySelectorAll('.invFile').forEach((input) => input.addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  try { await loadInventoryText(await f.text(), f.name); } catch (err) { status('Could not load inventory: ' + (err && err.message || err)); }
+  try { await loadInventoryText(await f.text(), f.name); }
+  catch (err) { invError = 'Could not load ' + f.name + '. ' + (err && err.message || err); status(invError); showInventoryInfo(); }
   e.target.value = '';
+}));
+$('invClear').addEventListener('click', async () => {
+  if (inventory && !confirm('Clear the inventory from this phone? You would need the CSV file to load it again.')) return;
+  await kv('del', 'inventory'); setInventory(null, null, 'Inventory cleared.');
 });
-$('invClear').addEventListener('click', async () => { await kv('del', 'inventory'); setInventory(null, 'Inventory cleared.'); });
 $('reset').addEventListener('click', () => { detections.clear(); log.length = 0; skipped = 0; t0 = performance.now(); render(); });
 $('copy').addEventListener('click', async () => {
   const h = hud();
   const text = JSON.stringify({ build: BUILD, ua: navigator.userAgent, camera: $('s-cam').textContent,
     settings: { mode, textReaders: lanes.length, zoom: $('ocrScale').value, psm: $('psm').value, boxOnly: $('useCrop').checked, skipBlurry: $('useBlur').checked, vendorCodes: $('useVendor').checked },
     speed: { barcodeFps: h.bfps, barcodeMsPerFrame: h.bMs, ocrMsAvgLatency: h.ocrMs, ocrFramesPerSec: h.ocrFps, skippedBlurry: skipped },
+    screenLock: !navigator.wakeLock ? 'unsupported' : wakeLock ? 'held' : 'not held', cameraRestarts: restarts,
     inventoryContainers: inventory ? inventory.size : 0, // inventory contents are never included in the log
     detections: [...detections.values()].map((d) => { const i = describe(d); return { ...d, inInventory: i ? !i.unknown : null }; }), ocrFrames: log.slice(-60) }, null, 1);
   try { await navigator.clipboard.writeText(text); status('Log copied.'); } catch { status('Copy blocked by browser.'); }
@@ -626,6 +722,7 @@ function setTarget(t) {
   if (!running) $('start').textContent = t ? 'Start scanning' : 'Start camera';
   detections.clear(); render();
   $('stage').classList.remove('found'); $('found').classList.remove('show');
+  resumeCamera(); // in case the camera was lost while a FOUND frame was frozen
   $('findBtn').classList.toggle('on', !!t);
   $('findLabel').textContent = t ? 'Looking for: ' + t.label : 'Find a chemical — name or CAS';
   $('targetCard').classList.toggle('show', !!t);
@@ -720,7 +817,8 @@ $('doneFind').addEventListener('click', () => setTarget(null));
 $('keepLooking').addEventListener('click', () => {
   endCelebration();
   scanPaused = false; $('found').classList.remove('show'); $('stage').classList.remove('found');
-  status('Scanning for ' + target.label + '…');
+  status(scanMessage());
+  resumeCamera();
 });
 
 // ---- scan mode picker ---------------------------------------------------------
@@ -747,7 +845,13 @@ const syncCrop = () => $('stage').classList.toggle('crop', $('useCrop').checked)
 $('useCrop').addEventListener('change', syncCrop); syncCrop();
 // Keep the camera running when the phone is rotated or the browser bars slide away.
 addEventListener('resize', () => { if (running && video.paused && !scanPaused) video.play().catch(() => {}); });
+// Coming back from another app or the lock screen.
+const onReturn = () => { if (document.visibilityState === 'visible') { keepAwake(); resumeCamera(); showInventoryInfo(); } };
+document.addEventListener('visibilitychange', onReturn);
+addEventListener('pageshow', (e) => { if (e.persisted) onReturn(); });
+document.addEventListener('pointerdown', () => keepAwake());
 
+showInventoryInfo();
 restoreInventory().then(() => render());
 render();
 </script>

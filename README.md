@@ -3,19 +3,32 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 1.4.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 1.5.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find mode** helps you locate a specific chemical on the shelf.
+
+> ### 🔒 No data is sent to the cloud
+> The app processes your camera images, scan results and inventory **on your device only**, and never uploads them.
+> There is no server, account or analytics. See [Privacy](#privacy).
 
 **Not built yet:** Bulk Add / CSV export and shelf audit. See [PLAN.md](PLAN.md) for
 the roadmap, [CHANGELOG.md](CHANGELOG.md) for what changed, and [MILESTONE0.md](MILESTONE0.md) for measured speed and accuracy.
 
 **Try it:** https://brimblestone.github.io/scooba-scan/ (iPhone Safari or Android Chrome, camera access required)
 
+**New user?** Read the one-page [how-to guide](https://brimblestone.github.io/scooba-scan/help.html).
+
+**Safety:** always check the printed label before using a chemical. The camera can misread text, and the inventory file
+can be out of date.
+
 ## Privacy
 Everything runs on your device. The camera feed is processed in the browser by
 [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (barcodes) and [Tesseract.js](https://github.com/naptha/tesseract.js) (text).
 Nothing is uploaded and there is no backend or analytics.
+
+- The app's own files are downloaded from GitHub Pages which, like any website host, can see your connection (IP address).
+- Your inventory is kept in this browser's storage until you clear it.
+- **Copy log** only copies a text report to your clipboard. It goes nowhere unless you paste and send it.
 
 ## Scan modes
 Three buttons at the bottom of the screen set how much work the phone does:
@@ -39,9 +52,12 @@ the gear opens settings). For a true full-screen view with no browser toolbars, 
 ## Lab inventory
 Tap **Load inventory CSV** and choose your lab's chemical-container export. It is read on the phone and kept in the
 browser's local storage. It is never uploaded and is not part of this repository (CSV files are git-ignored).
-Scanning a tag then shows the container's name, CAS and location.
+Scanning a tag then shows the container's name, CAS and location. The file needs the columns `Chemical Name`, `CAS Number`
+and `Container ID`; anything else is refused and the current inventory is kept. The start screen shows when the file was
+loaded and warns after 30 days.
 
 ## Giving feedback during testing
+The log lists the tag and CAS numbers you scanned, so send it privately, never in a public issue.
 Tap **Copy log** on the page and paste it into your report, along with your phone model and the build
 shown at the bottom of the page. Please do **not** share photos of labels that show institution tags.
 
@@ -56,4 +72,5 @@ npm run build       # builds docs/ for GitHub Pages
 Test photos live in `test-data/private/` and are git-ignored.
 
 ## License
-[MIT](LICENSE)
+[MIT](LICENSE). Bundled libraries keep their own licenses: see
+[the license notices](https://brimblestone.github.io/scooba-scan/licenses.txt) (`web/licenses.txt`).

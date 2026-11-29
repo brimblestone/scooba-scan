@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0 — 2026-11-29
+Getting ready for lab testing.
+- A file that is not the inventory export is refused with the missing columns named, and the current inventory is kept.
+- The start screen has a **Load inventory CSV** button and shows the container count, load date and file name, with a
+  warning after 30 days. Clearing the inventory now asks first.
+- The screen is kept awake while scanning, where the browser supports it.
+- After switching apps or locking the phone, a frozen or lost camera is restarted. A **Restart camera** button appears
+  if that fails.
+- New one-page how-to guide (`help.html`), linked from the start screen and settings, including a label-check safety note.
+- License notices for the bundled libraries are shipped with the app (`licenses.txt`).
+- A clear "No data is sent to the cloud" statement on the start screen, in the how-to guide and at the top of the README.
+- Fixed: a whole-number amount ending in zero, such as `500` in a spreadsheet-saved file, was shown as `5`.
+
 ## 1.4.0 — 2026-11-25
 Scan modes: choose how much work the phone does.
 - Three buttons at the bottom of the screen (your choice is remembered):

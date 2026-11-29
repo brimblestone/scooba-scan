@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Scooba Scan: how to use</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#121923; --line:#243142; --text:#e8eef6; --dim:#8a9bb0; --warn:#ffb454; --bar:#58a6ff; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, system-ui, sans-serif;
+         padding:calc(env(safe-area-inset-top, 0px) + 18px) 18px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+  main { max-width:640px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 12px; }
+  h2 { font-size:18px; margin:28px 0 8px; }
+  li { margin:6px 0; }
+  a { color:var(--bar); }
+  .safety { border:2px solid var(--warn); border-radius:12px; padding:12px 14px; background:rgba(255,180,84,.1); }
+  small { color:var(--dim); }
+  .privacy { border:2px solid #3ddc97; border-radius:12px; padding:12px 14px; background:rgba(61,220,151,.1); }
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">‹ Open the scanner</a></p>
+<h1>How to use Scooba Scan</h1>
+
+<p class="privacy"><strong>🔒 No data is sent to the cloud.</strong>
+The app processes your camera images, scan results and inventory on your phone only, and never uploads them. There is no server, account or tracking.
+<br><small>The app itself is downloaded from GitHub Pages which, like any website, can see your connection (IP address).
+A log leaves your phone only if you copy it and send it yourself.</small></p>
+
+<p class="safety"><strong>Always check the printed label before you use a chemical.</strong>
+The camera can misread text, and the inventory file can be out of date. This app helps you find and identify bottles; it does not replace the label or the safety data sheet.</p>
+
+<h2>1. Set up your phone (once)</h2>
+<ol>
+  <li>Open this site in Safari (iPhone) or Chrome (Android).</li>
+  <li>Recommended: choose <strong>Share → Add to Home Screen</strong>, then use the new icon. It opens full screen.
+      The icon keeps its own saved data, so load the inventory <em>after</em> opening it from the icon.</li>
+</ol>
+
+<h2>2. Load the lab inventory</h2>
+<ol>
+  <li>From your lab's inventory system, export the chemical container list as a <strong>CSV</strong> file.
+      It needs the columns <em>Chemical Name</em>, <em>CAS Number</em> and <em>Container ID</em>.</li>
+  <li>Get the file onto your phone through a private route your lab allows, such as AirDrop or the lab's cloud drive, and save it to your files.</li>
+  <li>Tap <strong>Load inventory CSV</strong> and choose it.</li>
+</ol>
+<p>The file stays on your phone and is never uploaded. The start screen shows when you loaded it and warns after 30 days.
+That date is when it was loaded, not when it was exported, so export a fresh copy each time. Do not post the file or share it publicly.</p>
+
+<h2>3. Scan</h2>
+<ol>
+  <li>Tap <strong>Start camera</strong> and allow camera access.</li>
+  <li>Point at a bottle's barcode tag, or at the printed CAS number.</li>
+</ol>
+<ul>
+  <li><strong>⚡ Fast:</strong> tags only. Quickest, but a bottle without a tag is not read.</li>
+  <li><strong>⚖ Balanced:</strong> tags first; reads the printed CAS when no tag is in view. Start with this.</li>
+  <li><strong>🔎 CAS:</strong> reads printed CAS numbers all the time, plus tags. Slower.</li>
+</ul>
+<p>In the results list, an orange <strong>CAS?</strong> means the number was repaired from an imperfect reading, so compare it with the label.
+<strong>Not in inventory</strong> means the loaded file has no match. A warning that several containers share a number means you should check which bottle you hold.</p>
+
+<h2>Find a chemical</h2>
+<ol>
+  <li>Tap the search bar and type a name or CAS number (hyphens are optional), then pick it.</li>
+  <li>Scan along the shelves. Scanning stops with a celebration when a matching bottle is seen.</li>
+  <li><strong>Keep looking</strong> finds another one; <strong>Done</strong> ends the search.</li>
+</ol>
+<p>A search that finds nothing does not prove the lab has none: the bottle may be unscanned, untagged or missing from the file.</p>
+
+<h2>If something goes wrong</h2>
+<ul>
+  <li><strong>No camera:</strong> allow camera access for this site in your browser or phone settings, then reload.</li>
+  <li><strong>Frozen picture after switching apps:</strong> wait a few seconds. If a <strong>Restart camera</strong> button appears, tap it; otherwise reload the page.</li>
+  <li><strong>Screen:</strong> it is kept on while scanning where the phone allows it (low-power mode may prevent this). Lock your phone when you finish.</li>
+  <li><strong>No signal:</strong> the app needs a connection to open.</li>
+  <li><strong>Inventory shows “none”:</strong> the phone cleared it. Load the CSV again.</li>
+</ul>
+
+<h2>Report a problem</h2>
+<p>Open settings (⚙︎), tap <strong>Copy log</strong>, and send it to whoever shared the app with you, with your phone model and what you expected.
+The log lists the tag and CAS numbers you scanned, so <strong>send it privately</strong>, not on a public page.</p>
+
+<p><small><a href="licenses.txt">Open-source licenses</a></small></p>
+</main>
+</body>
+</html>

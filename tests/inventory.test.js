@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCsv, parseCsvRows } from '../src/csv.js';
-import { Inventory, normTag, toContainer } from '../src/inventory.js';
+import { Inventory, normTag, toContainer, ageInDays } from '../src/inventory.js';
 
 // Synthetic data only: never put real inventory rows in tests (this repo is public).
 const CSV = '﻿"Chemical Name","CAS Number","Location (space)",Bench,Shelf,"Specific Location Note",Amount,Units,"Container ID","Container Status"\r\n' +
@@ -52,6 +52,35 @@ test('inventory: CAS lookup and tidy location/amount', () => {
 test('toContainer: column names are case-insensitive', () => {
   const c = toContainer({ 'container id': '0000000001', 'cas number': '50-00-0', 'chemical name': 'Formaldehyde' });
   assert.deepEqual([c.id, c.cas, c.name], ['0000000001', '50-00-0', 'Formaldehyde']);
+});
+
+test('amount: trailing zeros are trimmed only after a decimal point', () => {
+  const shown = (a) => toContainer({ Amount: a, Units: 'g' }).amount;
+  assert.equal(shown('2.50000000'), '2.5 g');
+  assert.equal(shown('100.00000000'), '100 g');
+  assert.equal(shown('0.00000000'), '0 g');
+  assert.equal(shown('500'), '500 g');   // spreadsheet re-save: must not become "5 g"
+  assert.equal(shown('10'), '10 g');
+});
+
+test('fromCsv: rejects files that are not the inventory export', () => {
+  assert.throws(() => Inventory.fromCsv('Fruit,Colour\napple,red\n'), /Missing columns: Container ID, CAS Number, Chemical Name/);
+  assert.throws(() => Inventory.fromCsv('Chemical Name,CAS Number\nAcetone,67-64-1\n'), /Missing column: Container ID/);
+  assert.throws(() => Inventory.fromCsv(''), /no rows/);
+  assert.throws(() => Inventory.fromCsv('Chemical Name,CAS Number,Container ID\n'), /no rows/);
+  assert.throws(() => Inventory.fromCsv('Chemical Name,CAS Number,Container ID\nAcetone,67-64-1,\n'), /Container ID/);
+});
+
+test('fromCsv: required columns match regardless of case', () => {
+  assert.equal(Inventory.fromCsv('chemical name,cas number,container id\nAcetone,67-64-1,0000000001\n').size, 1);
+});
+
+test('ageInDays counts calendar days', () => {
+  const at = (d, h) => new Date(2026, 0, d, h).getTime();
+  assert.equal(ageInDays(at(1, 1), at(1, 23)), 0);
+  assert.equal(ageInDays(at(1, 23), at(2, 1)), 1);
+  assert.equal(ageInDays(at(1, 12), at(31, 12)), 30);
+  assert.equal(ageInDays(at(5, 12), at(1, 12)), 0); // clock moved backwards
 });
 
 // ---- Find mode search (synthetic data only) ----

@@ -8,6 +8,18 @@ const COLS = {
   shelf: 'Shelf', note: 'Specific Location Note', maker: 'Manufacturer', amount: 'Amount', units: 'Units', status: 'Container Status',
 };
 
+// Columns a file must have to be accepted as the inventory.
+const REQUIRED = ['id', 'cas', 'name'];
+
+/** Days after which a loaded inventory is flagged as possibly out of date. */
+export const STALE_DAYS = 30;
+
+/** Whole calendar days between two timestamps (local time): 0 = same day. */
+export function ageInDays(savedAt, now = Date.now()) {
+  const day = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  return Math.max(0, Math.round((day(now) - day(savedAt)) / 86400000));
+}
+
 /**
  * Normalise a tag so "0000090001", "90001" and "00000090001" all match.
  * All-digit ids drop leading zeros; anything else (e.g. "C-90000001") is just trimmed and upper-cased.
@@ -26,7 +38,10 @@ function pick(row, key) {
 
 /** Turn a raw CSV row into a compact container record. */
 export function toContainer(row) {
-  const amount = pick(row, 'amount').replace(/\.?0+$/, '') || pick(row, 'amount');
+  // Trim trailing zeros only after a decimal point ("2.50000000" -> "2.5"). A file re-saved by a spreadsheet can hold
+  // plain "500", which must not turn into "5".
+  const raw = pick(row, 'amount');
+  const amount = raw.includes('.') ? raw.replace(/\.?0+$/, '') || raw : raw;
   const where = [pick(row, 'space'), pick(row, 'bench') && `bench ${pick(row, 'bench')}`, pick(row, 'shelf') && `shelf ${pick(row, 'shelf')}`, pick(row, 'note')].filter(Boolean);
   return {
     id: pick(row, 'id'), cas: pick(row, 'cas'), name: pick(row, 'name'), maker: pick(row, 'maker'),
@@ -91,7 +106,17 @@ export class Inventory {
     return [...out, ...chem].slice(0, limit);
   }
 
-  static fromCsv(text) { return new Inventory(parseCsv(text).map(toContainer)); }
+  /** Parse the lab's export. Throws a readable error for anything else, so a wrong file never replaces a good inventory. */
+  static fromCsv(text) {
+    const rows = parseCsv(text);
+    if (!rows.length) throw new Error('That file has no rows.');
+    const have = new Set(Object.keys(rows[0]).map((k) => k.toLowerCase()));
+    const missing = REQUIRED.map((k) => COLS[k]).filter((name) => !have.has(name.toLowerCase()));
+    if (missing.length) throw new Error('Not the chemical container export (.csv). Missing column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.');
+    const inv = new Inventory(rows.map(toContainer));
+    if (!inv.byTag.size) throw new Error('No row in that file has a Container ID.');
+    return inv;
+  }
 
   /** Containers whose tag matches a barcode's text (usually 0 or 1). */
   lookupTag(text) { return this.byTag.get(normTag(text)) || []; }

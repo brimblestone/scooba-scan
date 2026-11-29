@@ -2,6 +2,7 @@
 // Usage: npm run build
 import { mkdirSync, copyFileSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const out = 'docs';
 rmSync(out, { recursive: true, force: true });
@@ -11,7 +12,11 @@ const copy = (from, to) => {
   copyFileSync(from, path.join(out, to));
 };
 const core = 'node_modules/tesseract.js-core/';
+execFileSync(process.execPath, ['tools/make-licenses.mjs'], { stdio: 'inherit' });
 copy('web/index.html', 'index.html');
+copy('web/help.html', 'help.html');
+copy('web/licenses.txt', 'licenses.txt');
+for (const f of ['tesseract.min.js.LICENSE.txt', 'worker.min.js.LICENSE.txt']) copy('node_modules/tesseract.js/dist/' + f, 'vendor/tesseract/' + f);
 copy('web/manifest.webmanifest', 'manifest.webmanifest');
 for (const i of ['icon-180.png', 'icon-192.png', 'icon-512.png']) copy('web/' + i, i);
 copy('src/cas.js', 'src/cas.js');

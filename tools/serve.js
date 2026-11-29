@@ -37,7 +37,7 @@ const mounts = [
   ['/src/', 'src/'],
   ['/', 'web/'],
 ];
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css', '.traineddata': 'application/octet-stream' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css', '.traineddata': 'application/octet-stream' };
 
 function resolve(urlPath) {
   for (const [prefix, dir] of mounts) {
