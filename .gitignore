@@ -5,3 +5,8 @@ certs/
 *.traineddata
 !docs/vendor/lang/eng.traineddata
 *.csv
+# Screenshots and photos dropped into the project root can show lab details
+/*.png
+/*.jpg
+/*.jpeg
+/*.heic
