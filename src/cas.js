@@ -44,6 +44,23 @@ export function checkDigitFor(prefix) {
   return digits.reduce((acc, d, i) => acc + Number(d) * (i + 1), 0) % 10;
 }
 
+/**
+ * Find mode's guard against misreads (a wrongly read number can still pass the check digit): a CAS read from text counts
+ * only once two different pictures agree. add(cas, takenAt) is true when an earlier read of the same number came from a
+ * picture taken at least `gap` and at most `span` milliseconds apart from this one.
+ */
+export function casConfirmer({ gap = 250, span = 8000 } = {}) {
+  const seen = new Map(); // CAS -> times of the recent pictures it was read from
+  return {
+    add(cas, takenAt) {
+      const recent = (seen.get(cas) || []).filter((t) => Math.abs(takenAt - t) <= span);
+      seen.set(cas, [...recent, takenAt]);
+      return recent.some((t) => Math.abs(takenAt - t) >= gap);
+    },
+    clear() { seen.clear(); },
+  };
+}
+
 function nearCasBefore(text, index) {
   return /CAS/i.test(text.slice(Math.max(0, index - 30), index));
 }

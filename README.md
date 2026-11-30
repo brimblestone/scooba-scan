@@ -3,13 +3,21 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 1.6.1.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 1.7.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find mode** helps you locate a specific chemical on the shelf.
 
 > ### 🔒 No data is sent to the cloud
 > The app processes your camera images, scan results and inventory **on your device only**, and never uploads them.
 > There is no server, account or analytics. See [Privacy](#privacy).
+
+<p>
+  <img src="media/scan.jpg" width="240" alt="A demo bottle's tag is scanned and its name, CAS number, location and amount appear">
+  <img src="media/search.jpg" width="240" alt="Searching for DBU finds 1,8-diazabicyclo[5.4.0]undec-7-ene">
+  <img src="media/found.jpg" width="240" alt="A green FOUND banner over the picture of the matching bottle">
+</p>
+
+<sub>The demo with made-up data. The bottles are drawings standing in for the camera view.</sub>
 
 **Not built yet:** Bulk Add / CSV export and shelf audit. See [PLAN.md](PLAN.md) for
 the roadmap, [CHANGELOG.md](CHANGELOG.md) for what changed, and [MILESTONE0.md](MILESTONE0.md) for measured speed and accuracy.
@@ -47,7 +55,7 @@ Your choice is remembered.
 Tap the 🔍 button, type a chemical name, a common abbreviation (DBU, DIPEA, mCPBA…), CAS number or tag number, and pick
 the match. Abbreviations are matched by CAS number from [a built-in list](src/abbrev.js). The page tells you how many
 containers you have and where to look first. Then tap **Start scanning** and pan across the shelf: when a matching
-bottle's tag (or CAS text) is seen, scanning stops, the screen shows the picture that was read, and you get confetti, a fanfare and
+bottle's tag is seen (or its printed CAS number has been read twice), scanning stops, the screen shows the picture that was read, and you get confetti, a fanfare and
 a green FOUND banner with its location. **Keep looking** finds the next
 container; **Done** ends the search. The inventory CSV is needed to search by name.
 A tag-number search finds only that bottle; chemicals without a CAS are found by their tags. Check the printed label

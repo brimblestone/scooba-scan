@@ -1,7 +1,7 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas } from './src/cas.js?v=161202611301805';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=161202611301805';
-import { findAbbreviation } from './src/abbrev.js?v=161202611301805';
+import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=170202611301811';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=170202611301811';
+import { findAbbreviation } from './src/abbrev.js?v=170202611301811';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -335,7 +335,12 @@ async function ocrLane(lane, canvas) {
 // frame: the picture this was read from, { canvas, at: when it was taken, boxed: only the on-screen box }
 function record(kind, value, sub, frame) {
   if (kind === 'barcode' && TAG_FORMATS.includes(sub)) lastTagAt = performance.now();
-  if (target && !scanPaused && frame.at >= matchSince) { const m = evalMatch(kind, value); if (m) onFound(m, kind, value, frame); }
+  if (target && !scanPaused && frame.at >= matchSince) {
+    const m = evalMatch(kind, value);
+    // A tag counts at once. Printed text must be read twice, from two different pictures.
+    if (m && (kind === 'barcode' || textReads.add(value, frame.at))) onFound(m, kind, value, frame);
+    else if (m) status('Read ' + value + ' once. Hold the label steady to confirm…');
+  }
   const key = `${kind}:${value}`;
   const now = Math.round(performance.now() - t0);
   const d = detections.get(key);
@@ -481,6 +486,7 @@ let scanPaused = false;  // true after a match, until "Keep looking"
 let seenTags = new Set(); // tags already found for this target, skipped after "Keep looking" so the same bottle isn't re-found
 let casQuietUntil = 0;    // after a find by CAS text, ignore further CAS-text matches for a few seconds
 let matchSince = 0;       // pictures taken before this (an earlier search, or before "Keep looking") cannot match
+const textReads = casConfirmer(); // printed-CAS reads waiting for a second, agreeing one
 let actx = null;
 const unlockAudio = () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} };
 // A short rising fanfare (C-E-G-C) played with Web Audio; the last note rings out.
@@ -547,7 +553,7 @@ function targetInfo(t) {
 }
 
 function setTarget(t) {
-  target = t; scanPaused = false; seenTags = new Set(); casQuietUntil = 0; matchSince = performance.now();
+  target = t; scanPaused = false; seenTags = new Set(); casQuietUntil = 0; matchSince = performance.now(); textReads.clear();
   endCelebration();
   if (!running) $('start').textContent = t ? 'Start scanning' : 'Start camera';
   detections.clear(); render();
@@ -673,7 +679,7 @@ $('tgtClear').addEventListener('click', () => setTarget(null));
 $('doneFind').addEventListener('click', () => setTarget(null));
 $('keepLooking').addEventListener('click', () => {
   endCelebration();
-  scanPaused = false; matchSince = performance.now(); $('found').classList.remove('show'); $('stage').classList.remove('found');
+  scanPaused = false; matchSince = performance.now(); textReads.clear(); $('found').classList.remove('show'); $('stage').classList.remove('found');
   status(scanMessage());
   resumeCamera();
 });

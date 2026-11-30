@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 — 2026-11-30
+- Find: a printed CAS number must now be read twice, from two different pictures, before FOUND. Barcode tags still
+  count at once.
+- Fixed: a stray quotation mark in the inventory CSV could silently drop rows. A quote inside a field is now ordinary
+  text, and a file with a quoted field that does not close properly is refused.
+- The "barcode fps" and "OCR ms" readouts moved from the camera view into settings.
+- Sharing the app's link now shows a title, description and picture. The README has screenshots of the demo.
+
 ## 1.6.1 — 2026-11-30
 - Fixed: after an update, a phone could keep running old cached code, so new features such as abbreviation search did
   not work. Each release now loads its own scripts.

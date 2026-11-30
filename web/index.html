@@ -13,6 +13,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>Scooba Scan</title>
+<meta name="description" content="Find chemical bottles with your phone camera: barcode tags and CAS numbers, matched against your lab's inventory. No data is sent to the cloud.">
+<!-- Link preview (LinkedIn and others). The picture comes from tools/make-preview.mjs. -->
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://brimblestone.github.io/scooba-scan/">
+<meta property="og:title" content="Scooba Scan: find chemical bottles with your phone camera">
+<meta property="og:description" content="Scan barcode tags or CAS numbers and match them against your lab's inventory. No data is sent to the cloud. Try the demo.">
+<meta property="og:image" content="https://brimblestone.github.io/scooba-scan/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Scooba Scan, with a demo barcode tag for DBU">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { --bg:#0b0f14; --panel:#121923; --line:#243142; --text:#e8eef6; --dim:#8a9bb0; --ok:#3ddc97; --warn:#ffb454; --bar:#58a6ff;
           --top:env(safe-area-inset-top, 0px); --bottom:env(safe-area-inset-bottom, 0px); }
@@ -142,10 +153,7 @@
   <div id="flash"></div>
   <div id="top">
     <div id="hud">
-      <span class="chip">barcode <b id="s-bfps">–</b> fps</span>
-      <span class="chip">OCR <b id="s-oms">–</b> ms</span>
       <span class="chip">inventory <b id="s-inv">none</b></span>
-      <span class="chip" hidden>cam <b id="s-cam">–</b> · <b id="s-ofps">–</b> OCR fps · skipped <b id="s-skip">0</b></span>
     </div>
     <button id="gear" aria-label="Settings">⚙︎</button>
   </div>
@@ -202,6 +210,13 @@
       <button class="sm" id="invClear">Clear inventory</button>
     </div>
     <div class="invinfo" id="invInfo" role="status"></div>
+    <h2>Speed</h2>
+    <div class="row">
+      <span class="chip">barcode <b id="s-bfps">–</b> fps</span>
+      <span class="chip">OCR <b id="s-oms">–</b> ms</span>
+      <span class="chip">camera <b id="s-cam">–</b></span>
+      <span class="chip" hidden><b id="s-ofps">–</b> OCR fps · skipped <b id="s-skip">0</b></span>
+    </div>
     <h2>Tuning</h2>
     <div class="row">
       <label>Camera

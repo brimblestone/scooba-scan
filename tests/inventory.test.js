@@ -23,6 +23,23 @@ test('csv: objects keyed by header, short rows padded', () => {
   assert.deepEqual(objs, [{ a: '1', b: '2', c: '' }]);
 });
 
+test('csv: a quotation mark in the middle of a field is ordinary text and drops no rows', () => {
+  const rows = parseCsvRows('name,note,id\nTubing,6" long,1\nAcetone,ok,2\nEthanol,say "hi",3\n');
+  assert.deepEqual(rows.map((r) => r[2]), ['id', '1', '2', '3']);
+  assert.equal(rows[1][1], '6" long');
+  assert.equal(rows[3][1], 'say "hi"');
+});
+
+test('csv: a quoted field that never closes, or closes mid-field, is refused rather than swallowing rows', () => {
+  assert.throws(() => parseCsvRows('a,b\n1,"never closed\n2,x\n3,y\n'), /Row 2 .*does not close/);
+  assert.throws(() => parseCsvRows('a,b\n1,"opened\n2,"x"\n3,y\n'), /does not close/);
+  assert.deepEqual(parseCsvRows('a,b\n"1" ,""\n'), [['a', 'b'], ['1 ', '']]);
+});
+
+test('fromCsv: a broken file is refused with the reason', () => {
+  assert.throws(() => Inventory.fromCsv('Chemical Name,CAS Number,Container ID\n"Acetone,67-64-1,0000000001\n'), /does not close/);
+});
+
 test('normTag: leading zeros and formats', () => {
   assert.equal(normTag('0000090001'), '90001');
   assert.equal(normTag('00000090001'), '90001');

@@ -1,6 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidCas, extractCas, normaliseDigits, checkDigitFor } from '../src/cas.js';
+import { isValidCas, extractCas, normaliseDigits, checkDigitFor, casConfirmer } from '../src/cas.js';
+
+test('a text read counts only after two different pictures agree', () => {
+  const c = casConfirmer({ gap: 250, span: 8000 });
+  assert.equal(c.add('67-64-1', 1000), false);
+  assert.equal(c.add('67-64-1', 1000), false);  // the same picture again
+  assert.equal(c.add('67-64-1', 1100), false);  // a near-identical picture from the second reader
+  assert.equal(c.add('64-17-5', 2000), false);  // another number does not help
+  assert.equal(c.add('67-64-1', 2000), true);
+});
+
+test('reads too far apart do not confirm each other; order of arrival does not matter', () => {
+  const c = casConfirmer({ gap: 250, span: 8000 });
+  assert.equal(c.add('67-64-1', 1000), false);
+  assert.equal(c.add('67-64-1', 20000), false);
+  assert.equal(c.add('67-64-1', 19500), true);  // an older picture that finished later
+});
+
+test('clear forgets earlier reads', () => {
+  const c = casConfirmer();
+  c.add('67-64-1', 1000);
+  c.clear();
+  assert.equal(c.add('67-64-1', 2000), false);
+});
 
 test('checksum accepts real CAS numbers', () => {
   for (const c of ['67-64-1', '7647-14-5', '64-17-5', '7732-18-5', '50-00-0', '67-56-1', '108-88-3', '7664-93-9', '58-08-2'])
