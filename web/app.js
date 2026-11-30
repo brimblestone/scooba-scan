@@ -1,6 +1,7 @@
 // Scooba Scan page script (loaded by index.html).
 import { extractCas, isValidCas } from './src/cas.js';
 import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js';
+import { findAbbreviation } from './src/abbrev.js';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -30,12 +31,16 @@ async function kv(mode, key, value) {
 }
 // Only the details the app shows are saved, never the file itself.
 const saveInventory = (inv, name, savedAt) => kv('put', 'inventory', { containers: inv.toSaved(), name, savedAt });
-let invMeta = null;  // { name, savedAt } of the loaded file
+let invMeta = null;  // { name, savedAt } of the loaded file, or { demo: true }
 let invError = '';   // why the last file was refused (shown until a good one is loaded)
+let restored = false; // true once the saved inventory has been looked for
 // The inventory's size, load date and file name, on the start screen and in settings.
 function showInventoryInfo() {
   let text = 'No inventory loaded. Load your lab’s CSV to see chemical names and locations.', warn = false;
-  if (inventory && invMeta) {
+  const demo = !!(invMeta && invMeta.demo);
+  if (inventory && demo) {
+    text = `Demo: ${inventory.size} made-up containers, not saved on this phone. Scan the demo barcodes, or load your own CSV.`;
+  } else if (inventory && invMeta) {
     const days = ageInDays(invMeta.savedAt);
     const when = new Date(invMeta.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
     warn = days >= STALE_DAYS;
@@ -45,7 +50,19 @@ function showInventoryInfo() {
   }
   if (invError) { text = invError + (inventory ? ' Your current inventory was kept: ' + text : ''); warn = true; }
   for (const id of ['invSummary', 'invInfo']) { $(id).textContent = text; $(id).classList.toggle('warn', warn); }
-  document.querySelectorAll('.invLabel').forEach((el) => (el.textContent = inventory ? 'Replace inventory CSV' : 'Load inventory CSV'));
+  document.querySelectorAll('.invLabel').forEach((el) => (el.textContent = inventory && !demo ? 'Replace inventory CSV' : 'Load inventory CSV'));
+  $('demoBtn').hidden = !restored || !!inventory;
+  $('demoLink').hidden = !demo;
+}
+// The made-up inventory that goes with demo.html. It is held in memory only: nothing saved is touched.
+async function loadDemo() {
+  try {
+    const res = await fetch('demo-inventory.csv');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const inv = Inventory.fromCsv(await res.text());
+    if (inventory) return; // a real file was loaded meanwhile: never replace it
+    setInventory(inv, { demo: true }, 'Demo loaded: made-up inventory. Open the demo barcodes on a second screen.');
+  } catch (e) { invError = 'The demo could not be loaded (' + reason(e) + ').'; status(invError); showInventoryInfo(); }
 }
 function setInventory(inv, meta, label) {
   inventory = inv; invMeta = meta; invError = '';
@@ -439,7 +456,9 @@ document.querySelectorAll('.invFile').forEach((input) => input.addEventListener(
   catch (err) { invError = 'Could not load ' + f.name + '. ' + (err && err.message || err); status(invError); showInventoryInfo(); }
   e.target.value = '';
 }));
+$('demoBtn').addEventListener('click', loadDemo);
 $('invClear').addEventListener('click', async () => {
+  if (invMeta && invMeta.demo) { setInventory(null, null, 'Demo closed.'); return; } // nothing of it was saved
   if (inventory && !confirm('Clear the inventory from this phone? You would need the CSV file to load it again.')) return;
   try { await kv('del', 'inventory'); setInventory(null, null, 'Inventory cleared.'); }
   catch (e) { invError = 'Could not clear the inventory: it is still saved on this phone (' + reason(e) + ').'; status(invError); showInventoryInfo(); }
@@ -589,10 +608,12 @@ function openFind() {
   unlockAudio();
   $('findPanel').classList.add('open');
   $('findInput').value = ''; $('findResults').textContent = '';
-  $('findHint').textContent = inventory ? 'Type a chemical name or CAS number. Hyphens are optional.' : 'Load your inventory (gear) to search by name. You can still type a full CAS number.';
+  $('findHint').textContent = findPrompt();
   setTimeout(() => $('findInput').focus(), 60);
 }
 const closeFind = () => $('findPanel').classList.remove('open');
+const findPrompt = () => (inventory ? 'Type a name, abbreviation (like DBU) or CAS number. Hyphens are optional.'
+  : 'Load your inventory (gear) to search by name. You can still type an abbreviation (like DBU) or a full CAS number.');
 // "67641", "67 64 1" or "67-64-1" (also with typographic dashes) -> "67-64-1" if it is a valid CAS, else ''.
 function asCas(q) {
   const t = q.replace(/[‐-―−]/g, '-').trim();
@@ -610,21 +631,30 @@ function renderFindResults() {
   let results = inventory ? inventory.search(q, 8) : [];
   const typed = asCas(q); // a full, valid CAS typed with or without hyphens, even if it is not in the inventory
   if (typed && !results.some((r) => r.cas === typed)) results = [{ kind: 'chemical', label: 'CAS ' + typed, cas: typed, containers: [] }, ...results];
+  // An abbreviation can still be searched for when the inventory has none of it (or none is loaded): its CAS is known.
+  // Such entries go straight after the matches the inventory does have, so a second meaning is not buried.
+  const meanings = findAbbreviation(q);
+  const missing = meanings.filter((m) => !results.some((r) => m.cas.includes(r.cas)))
+    .map((m) => ({ kind: 'chemical', label: m.name, cas: m.cas[0], abbr: m.abbr, containers: [] }));
+  results.splice(results.reduce((end, r, i) => (r.abbr ? i + 1 : end), 0), 0, ...missing);
+  // One abbreviation, two chemicals (TEA, DMP...): the user must pick, so Enter does not choose for them.
+  const ambiguous = meanings.length > 1;
   const numeric = /^[0-9\s.‐-―−-]+$/.test(q) ? q.replace(/\D/g, '') : '';
   if (q.length >= 2 && !results.length) {
     $('findHint').textContent = numeric.length >= 5 && numeric.length <= 10
       ? 'That is not a valid CAS number (its check digit fails). Check for a typo.'
       : 'No match. Check the spelling, or type a full CAS number.';
   }
-  else $('findHint').textContent = inventory ? 'Type a chemical name or CAS number. Hyphens are optional.' : 'Load your inventory (gear) to search by name. You can still type a full CAS number.';
+  else $('findHint').textContent = ambiguous ? '“' + meanings[0].abbr + '” can mean more than one chemical. Check the full name and pick one.' : findPrompt();
   for (const r of results) {
     const li = document.createElement('li'), b = document.createElement('button');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = r.label;
     const d = document.createElement('small');
     d.textContent = r.kind === 'tag'
       ? ['Tag ' + r.tag, r.cas, r.containers[0].where].filter(Boolean).join(' · ')
-      : [r.cas, r.containers.length ? plural(r.containers.length, 'container') : '', whereOf(r.containers, 1)].filter(Boolean).join(' · ');
+      : [r.abbr, r.cas, r.containers.length ? plural(r.containers.length, 'container') : r.abbr && inventory ? 'not in your inventory' : '', whereOf(r.containers, 1)].filter(Boolean).join(' · ');
     b.append(n, d);
+    if (ambiguous) b.dataset.pick = '1';
     b.addEventListener('click', () => { setTarget(targetFromResult(r)); closeFind(); });
     li.append(b); ul.append(li);
   }
@@ -632,7 +662,13 @@ function renderFindResults() {
 $('findBtn').addEventListener('click', openFind);
 $('closeFind').addEventListener('click', closeFind);
 $('findInput').addEventListener('input', renderFindResults);
-$('findInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const first = $('findResults').querySelector('button'); if (first) first.click(); e.preventDefault(); } });
+$('findInput').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = $('findResults').querySelector('button');
+  if (first && first.dataset.pick) $('findInput').blur(); // just put the keyboard away so the choices can be seen
+  else if (first) first.click();
+});
 $('tgtClear').addEventListener('click', () => setTarget(null));
 $('doneFind').addEventListener('click', () => setTarget(null));
 $('keepLooking').addEventListener('click', () => {
@@ -673,5 +709,5 @@ addEventListener('pageshow', (e) => { if (e.persisted) onReturn(); });
 document.addEventListener('pointerdown', () => keepAwake());
 
 showInventoryInfo();
-restoreInventory().then(() => render());
+restoreInventory().finally(() => { restored = true; showInventoryInfo(); render(); });
 render();

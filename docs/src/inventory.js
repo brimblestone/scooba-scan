@@ -1,6 +1,7 @@
 // Lab inventory lookup: maps a scanned tag (barcode text) or CAS number to container records.
 // The inventory CSV is loaded on the device; nothing here talks to a network.
 import { parseCsv } from './csv.js';
+import { findAbbreviation } from './abbrev.js';
 
 // Column names of the lab's chemical-container export. Matching is case-insensitive.
 const COLS = {
@@ -69,9 +70,9 @@ export class Inventory {
   }
 
   /**
-   * Search by name words, CAS (full or prefix) or tag number, for Find mode.
+   * Search by name words, abbreviation, CAS (full or prefix) or tag number, for Find mode.
    * Returns at most `limit` groups, one per chemical (grouped by CAS, or by name when there is no CAS):
-   *   { kind: 'chemical'|'tag', label, cas, tag?, containers, score }  (lower score = better match)
+   *   { kind: 'chemical'|'tag', label, cas, tag?, abbr?, containers, score }  (lower score = better match)
    */
   search(query, limit = 8) {
     // iOS can turn "-" into a typographic dash, so normalise those first.
@@ -83,10 +84,9 @@ export class Inventory {
     // The iPhone number pad has no hyphen key, so "67641" must find 67-64-1.
     const digits = /^[\d\s.-]+$/.test(q) ? q.replace(/\D/g, '') : '';
 
-    // A tag number: exact match on one container.
-    if (digits.length >= 3 && digits.length <= 11) {
-      for (const c of this.lookupTag(digits)) out.push({ kind: 'tag', label: c.name || c.cas || c.id, cas: c.cas, tag: c.id, containers: [c], score: -1 });
-    }
+    // A tag number: exact match on one container. An ID with letters ("C-90000001") must be typed in full.
+    const tagged = digits ? (digits.length >= 3 && digits.length <= 11 ? this.lookupTag(digits) : []) : this.byId.get(q.toUpperCase()) || [];
+    for (const c of tagged) out.push({ kind: 'tag', label: c.name || c.cas || c.id, cas: c.cas, tag: c.id, containers: [c], score: -1 });
 
     // CAS prefix on the digits alone (hyphens ignored). Two digits are enough if the user typed a hyphen.
     const casDigits = digits.length >= 3 || (digits.length >= 2 && q.includes('-')) ? digits : '';
@@ -109,8 +109,17 @@ export class Inventory {
       if (g) { g.containers.push(c); g.score = Math.min(g.score, score); }
       else groups.set(key, { kind: 'chemical', label: c.name, cas: c.cas, containers: [c], score });
     }
-    const chem = [...groups.values()].sort((a, b) => a.score - b.score || b.containers.length - a.containers.length || a.label.length - b.label.length);
-    return [...out, ...chem].slice(0, limit);
+    // A known abbreviation ("DBU") finds its chemical by CAS number, whatever the file calls it. These come first.
+    const known = new Map();
+    for (const m of findAbbreviation(query)) {
+      for (const cas of m.cas) {
+        const containers = this.lookupCas(cas);
+        if (containers.length) known.set(cas, { kind: 'chemical', label: containers[0].name || m.name, cas, abbr: m.abbr, containers, score: -0.5 });
+      }
+    }
+    const chem = [...groups.values()].filter((g) => !known.has(g.cas))
+      .sort((a, b) => a.score - b.score || b.containers.length - a.containers.length || a.label.length - b.label.length);
+    return [...out, ...known.values(), ...chem].slice(0, limit);
   }
 
   /** Parse the lab's export. Throws a readable error for anything else, so a wrong file never replaces a good inventory. */

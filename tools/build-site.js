@@ -13,6 +13,9 @@ const copy = (from, to) => {
 };
 const core = 'node_modules/tesseract.js-core/';
 execFileSync(process.execPath, ['tools/make-licenses.mjs'], { stdio: 'inherit' });
+execFileSync(process.execPath, ['tools/make-demo.mjs'], { stdio: 'inherit' });
+copy('web/demo.html', 'demo.html');
+copy('web/demo-inventory.csv', 'demo-inventory.csv');
 copy('web/index.html', 'index.html');
 copy('web/app.js', 'app.js');
 copy('web/help.html', 'help.html');
@@ -20,6 +23,7 @@ copy('web/licenses.txt', 'licenses.txt');
 for (const f of ['tesseract.min.js.LICENSE.txt', 'worker.min.js.LICENSE.txt']) copy('node_modules/tesseract.js/dist/' + f, 'vendor/tesseract/' + f);
 copy('web/manifest.webmanifest', 'manifest.webmanifest');
 for (const i of ['icon-180.png', 'icon-192.png', 'icon-512.png']) copy('web/' + i, i);
+copy('src/abbrev.js', 'src/abbrev.js');
 copy('src/cas.js', 'src/cas.js');
 copy('src/csv.js', 'src/csv.js');
 copy('src/inventory.js', 'src/inventory.js');

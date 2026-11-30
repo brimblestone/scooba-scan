@@ -1,0 +1,15 @@
+Chemical Name,CAS Number,Location (space),Bench,Shelf,Specific Location Note,Amount,Units,Container ID
+Acetone,67-64-1,Demo Lab,A,1,,500,mL,DEMO-0001
+Ethanol,64-17-5,Demo Lab,A,1,,1,L,DEMO-0002
+2-Propanol,67-63-0,Demo Lab,A,2,,500,mL,DEMO-0003
+Ethyl acetate,141-78-6,Demo Lab,A,2,,1,L,DEMO-0004
+Dichloromethane,75-09-2,Demo Lab,B,1,,1,L,DEMO-0005
+Tetrahydrofuran,109-99-9,Demo Lab,B,1,,500,mL,DEMO-0006
+Triethylamine,121-44-8,Demo Lab,B,2,,100,mL,DEMO-0007
+"N,N-Diisopropylethylamine",7087-68-5,Demo Lab,B,2,,100,mL,DEMO-0008
+"1,8-Diazabicyclo[5.4.0]undec-7-ene",6674-22-2,Demo Lab,B,3,,25,g,DEMO-0009
+4-(Dimethylamino)pyridine,1122-58-3,Demo Lab,B,3,,5,g,DEMO-0010
+Sodium chloride,7647-14-5,Demo Lab,C,1,,500,g,DEMO-0011
+Sodium bicarbonate,144-55-8,Demo Lab,C,1,,500,g,DEMO-0012
+Citric acid,77-92-9,Demo Lab,C,2,,100,g,DEMO-0013
+Acetone,67-64-1,Demo Lab,C,3,,4,L,DEMO-0014

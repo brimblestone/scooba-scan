@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — 2026-11-30
+Abbreviation search and a demo anyone can try.
+- **Try the demo** on the start screen loads a made-up inventory (never saved, and offered only when none is loaded),
+  with a page of matching barcodes (`demo.html`) to scan from a second screen or a printout.
+- Find also matches a container ID that contains letters, typed in full.
+- Find understands common abbreviations and nicknames (DBU, DIPEA, mCPBA, Pd(PPh3)4, XPhos…, about 340 chemicals),
+  matched by CAS number, so it works whatever name the inventory file uses. An abbreviation with two meanings
+  (TEA, DMP, DMA…) lists both and must be picked by tapping. Abbreviations also work with no inventory loaded.
+
 ## 1.5.2 — 2026-11-29
 Security and storage fixes.
 - Only the details the app shows (Container ID, CAS number, name, location, amount) are saved on the phone, not the

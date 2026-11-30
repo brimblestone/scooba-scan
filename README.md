@@ -3,7 +3,7 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 1.5.2.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 1.6.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find mode** helps you locate a specific chemical on the shelf.
 
@@ -17,6 +17,10 @@ the roadmap, [CHANGELOG.md](CHANGELOG.md) for what changed, and [MILESTONE0.md](
 **Try it:** https://brimblestone.github.io/scooba-scan/ (iPhone Safari or Android Chrome, camera access required)
 
 **New user?** Read the one-page [how-to guide](https://brimblestone.github.io/scooba-scan/help.html).
+
+**No inventory? Try the demo:** open the [demo barcodes](https://brimblestone.github.io/scooba-scan/demo.html) on a
+computer, open the app on your phone, tap **Try the demo** and scan them. The demo data is made up
+([demo-inventory.csv](web/demo-inventory.csv) also shows the file format).
 
 **Safety:** always check the printed label before using a chemical. The camera can misread text, and the inventory file
 can be out of date.
@@ -40,7 +44,8 @@ Three buttons at the bottom of the screen set how much work the phone does:
 Your choice is remembered.
 
 ## Find a chemical
-Tap the 🔍 button, type a chemical name, CAS number or tag number, and pick the match. The page tells you how many
+Tap the 🔍 button, type a chemical name, a common abbreviation (DBU, DIPEA, mCPBA…), CAS number or tag number, and pick
+the match. Abbreviations are matched by CAS number from [a built-in list](src/abbrev.js). The page tells you how many
 containers you have and where to look first. Then tap **Start scanning** and pan across the shelf: when a matching
 bottle's tag (or CAS text) is seen, scanning stops, the screen shows the picture that was read, and you get confetti, a fanfare and
 a green FOUND banner with its location. **Keep looking** finds the next
