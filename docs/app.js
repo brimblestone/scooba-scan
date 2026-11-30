@@ -1,7 +1,7 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas } from './src/cas.js';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js';
-import { findAbbreviation } from './src/abbrev.js';
+import { extractCas, isValidCas } from './src/cas.js?v=161202611301805';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=161202611301805';
+import { findAbbreviation } from './src/abbrev.js?v=161202611301805';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;

@@ -39,5 +39,16 @@ const stamp = `v${version} ${new Date().toISOString().slice(0, 16).replace('T', 
 const indexPath = path.join(out, 'index.html');
 writeFileSync(indexPath, readFileSync(indexPath, 'utf8').replace('__BUILD__', stamp));
 console.log('Stamped build', stamp);
+// A phone can load the new page while still holding old scripts in its cache, which shows the new version number but
+// behaves like the old one. Naming the app's own scripts after the build makes a new page always fetch matching code.
+const tag = stamp.replace(/\D/g, '');
+for (const file of ['index.html', 'app.js', 'src/abbrev.js', 'src/cas.js', 'src/csv.js', 'src/inventory.js']) {
+  const p = path.join(out, file);
+  const text = readFileSync(p, 'utf8')
+    .replace(/(\bfrom '\.\/[\w./-]+\.js)'/g, `$1?v=${tag}'`)
+    .replace('src="app.js"', `src="app.js?v=${tag}"`);
+  if (/\bfrom ['"]\.[^'"?]*['"]|src="app\.js"/.test(text)) throw new Error(`${file}: a script address was not given the build tag`);
+  writeFileSync(p, text);
+}
 writeFileSync(path.join(out, '.nojekyll'), '');
 console.log('Built docs/ — commit and push it, then enable Pages from the /docs folder.');

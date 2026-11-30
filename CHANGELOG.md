@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1 — 2026-11-30
+- Fixed: after an update, a phone could keep running old cached code, so new features such as abbreviation search did
+  not work. Each release now loads its own scripts.
+
 ## 1.6.0 — 2026-11-30
 Abbreviation search and a demo anyone can try.
 - **Try the demo** on the start screen loads a made-up inventory (never saved, and offered only when none is loaded),
