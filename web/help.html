@@ -4,98 +4,62 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#f7f6f1">
 <title>Scooba Scan: how to use</title>
 <style>
-  :root { --bg:#0b0f14; --panel:#121923; --line:#243142; --text:#e8eef6; --dim:#8a9bb0; --warn:#ffb454; --bar:#58a6ff; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system, system-ui, sans-serif;
-         padding:calc(env(safe-area-inset-top, 0px) + 18px) 18px calc(env(safe-area-inset-bottom, 0px) + 32px); }
-  main { max-width:640px; margin:0 auto; }
-  h1 { font-size:24px; margin:0 0 12px; }
-  h2 { font-size:18px; margin:28px 0 8px; }
-  li { margin:6px 0; }
-  a { color:var(--bar); }
-  .safety { border:2px solid var(--warn); border-radius:12px; padding:12px 14px; background:rgba(255,180,84,.1); }
-  small { color:var(--dim); }
-  .privacy { border:2px solid #3ddc97; border-radius:12px; padding:12px 14px; background:rgba(61,220,151,.1); }
+  :root { --ink:#0d0d0d; --paper:#f7f6f1; --green:#1d6b47; --rule:#d4d1c6; color-scheme:light; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 -apple-system, system-ui, sans-serif;
+         padding:calc(env(safe-area-inset-top, 0px) + 14px) 20px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+  ::selection { background:var(--green); color:var(--paper); }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  main { max-width:560px; margin:0 auto; }
+  a { color:var(--green); text-underline-offset:3px; font-weight:600; }
+  h1 { font-size:30px; line-height:1.1; letter-spacing:-.025em; margin:10px 0 14px; }
+  h2 { font-size:17px; margin:20px 0 2px; padding-top:14px; border-top:2px solid var(--ink); }
+  p { margin:4px 0; }
+  .safety { border:3px solid var(--ink); border-radius:6px; padding:12px 14px; font-weight:700; }
+  .privacy { background:var(--green); color:var(--paper); border-radius:6px; padding:12px 14px; margin-top:20px; }
+  .privacy strong { display:block; }
+  details { margin-top:20px; border-top:2px solid var(--ink); }
+  summary { cursor:pointer; font-weight:700; font-size:17px; padding:12px 0; }
+  details p { margin:0 0 10px; }
+  .foot { margin-top:16px; display:flex; gap:18px; flex-wrap:wrap; }
 </style>
 </head>
 <body>
 <main>
-<p><a href="./">‹ Open the scanner</a></p>
-<h1>How to use Scooba Scan</h1>
+<p><a href="./">‹ Scanner</a></p>
+<h1>How to use</h1>
+<p class="safety">Check the printed label before using any chemical. Reads and inventory files can be wrong.</p>
 
-<p class="privacy"><strong>🔒 No data is sent to the cloud.</strong>
-The app processes your camera images, scan results and inventory on your phone only, and never uploads them. There is no server, account or tracking.
-<br><small>The app itself is downloaded from GitHub Pages which, like any website, can see your connection (IP address).
-A log leaves your phone only if you copy it and send it yourself.</small></p>
+<h2>Scan</h2>
+<p>Tap <strong>Start camera</strong>. Point at a barcode tag or CAS number.</p>
+<p><strong>Fast</strong> tags only. <strong>Balanced</strong> tags first, then text. <strong>CAS</strong> both, slower.</p>
+<p><strong>CAS?</strong> marks a repaired read: compare it with the label.</p>
 
-<p class="safety"><strong>Always check the printed label before you use a chemical.</strong>
-The camera can misread text, and the inventory file can be out of date. This app helps you find and identify bottles; it does not replace the label or the safety data sheet.</p>
+<h2>Find</h2>
+<p>Tap <strong>Find</strong>. Type a name, abbreviation (DBU), CAS or tag. Some, like TEA, mean two things.</p>
+<p>A tag counts at once; printed CAS must be read twice. Finding nothing doesn't prove there is none.</p>
 
-<h2>Just trying it out?</h2>
-<p>You do not need a lab inventory. Open the <a href="demo.html">demo barcodes</a> on a computer or printout, then on your phone
-tap <strong>Try the demo</strong> on the start screen and scan them. The demo is made up and is not saved.
-If you have already loaded your own inventory, the demo button is hidden.</p>
+<h2>Inventory</h2>
+<p>Load a CSV with <em>Chemical Name</em>, <em>CAS Number</em> and <em>Container ID</em>. One file per browser. It warns after 30 days.</p>
+<p>No file? Tap <strong>Try demo</strong> and scan the <a href="demo.html">demo barcodes</a>.</p>
 
-<h2>1. Set up your phone (once)</h2>
-<ol>
-  <li>Open this site in Safari (iPhone) or Chrome (Android).</li>
-  <li>Recommended: choose <strong>Share → Add to Home Screen</strong>, then use the new icon. It opens full screen.
-      The icon keeps its own saved data, so load the inventory <em>after</em> opening it from the icon.</li>
-</ol>
+<div class="privacy"><strong>Stays on this phone</strong>Camera, scans and inventory are never uploaded. The app itself comes from GitHub Pages, which sees your IP address.</div>
 
-<h2>2. Load the lab inventory</h2>
-<ol>
-  <li>From your lab's inventory system, export the chemical container list as a <strong>CSV</strong> file.
-      It needs the columns <em>Chemical Name</em>, <em>CAS Number</em> and <em>Container ID</em>.</li>
-  <li>Get the file onto your phone through a private route your lab allows, such as AirDrop or the lab's cloud drive, and save it to your files.</li>
-  <li>Tap <strong>Load inventory CSV</strong> and choose it.</li>
-</ol>
-<p>The file is never uploaded. Only what the app shows (Container ID, CAS number, name, location and amount) is saved on your phone.
-If the start screen says the inventory was <strong>not saved</strong>, it will be gone when you close the app. The start screen shows when you loaded it and warns after 30 days.
-That date is when it was loaded, not when it was exported, so export a fresh copy each time. Do not post the file or share it publicly.</p>
+<details>
+  <summary>Problems and tips</summary>
+  <p><strong>Full screen:</strong> Share → Add to Home Screen. That icon keeps its own inventory.</p>
+  <p><strong>No camera:</strong> allow camera access for this site, then reload.</p>
+  <p><strong>Frozen:</strong> wait a few seconds, or tap Restart camera.</p>
+  <p><strong>Missing a new feature:</strong> close the tab or app and reopen it.</p>
+  <p><strong>Inventory gone:</strong> load the file again. If it says NOT saved, it will be lost on closing.</p>
+  <p><strong>No signal:</strong> the app needs a connection to open.</p>
+  <p><strong>Report:</strong> Settings → Copy log, and send it privately: it lists what you scanned.</p>
+  <p><strong>Your file:</strong> move it by a route your lab allows, and don't share it publicly.</p>
+</details>
 
-<h2>3. Scan</h2>
-<ol>
-  <li>Tap <strong>Start camera</strong> and allow camera access.</li>
-  <li>Point at a bottle's barcode tag, or at the printed CAS number.</li>
-</ol>
-<ul>
-  <li><strong>⚡ Fast:</strong> tags only. Quickest, but a bottle without a tag is not read.</li>
-  <li><strong>⚖ Balanced:</strong> tags first; reads the printed CAS when no tag is in view. Start with this.</li>
-  <li><strong>🔎 CAS:</strong> reads printed CAS numbers all the time, plus tags. Slower.</li>
-</ul>
-<p>In the results list, an orange <strong>CAS?</strong> means the number was repaired from an imperfect reading, so compare it with the label.
-<strong>Not in inventory</strong> means the loaded file has no match. A warning that several containers share a number means you should check which bottle you hold.</p>
-
-<h2>Find a chemical</h2>
-<ol>
-  <li>Tap the search bar and type a name, a common abbreviation (DBU, DIPEA, mCPBA) or a CAS number (hyphens are optional), then pick it.
-      Some abbreviations mean more than one chemical (TEA, DMP), so check the full name before you pick.</li>
-  <li>Scan along the shelves. Scanning stops with a celebration when a matching bottle is seen, and the screen shows <strong>the picture that was read</strong>.
-      You may have moved on by then, so find that bottle and <strong>check its printed label</strong>.
-      A barcode counts at once. A printed CAS number must be read <strong>twice</strong>, so hold the label steady for a moment when the app asks.</li>
-  <li><strong>Keep looking</strong> finds another one; <strong>Done</strong> ends the search.</li>
-</ol>
-<p>Searching a <strong>tag number</strong> finds only that bottle. A chemical <strong>without a CAS number</strong> can only be found by its tag.
-A short vendor or lot barcode is not treated as a lab tag.</p>
-<p>A search that finds nothing does not prove the lab has none: the bottle may be unscanned, untagged or missing from the file.</p>
-
-<h2>If something goes wrong</h2>
-<ul>
-  <li><strong>No camera:</strong> allow camera access for this site in your browser or phone settings, then reload.</li>
-  <li><strong>Frozen picture after switching apps:</strong> wait a few seconds. If a <strong>Restart camera</strong> button appears, tap it; otherwise reload the page.</li>
-  <li><strong>Screen:</strong> it is kept on while scanning where the phone allows it (low-power mode may prevent this). Lock your phone when you finish.</li>
-  <li><strong>No signal:</strong> the app needs a connection to open.</li>
-  <li><strong>Inventory shows “none”:</strong> the phone cleared it. Load the CSV again.</li>
-</ul>
-
-<h2>Report a problem</h2>
-<p>Open settings (⚙︎), tap <strong>Copy log</strong>, and send it to whoever shared the app with you, with your phone model and what you expected.
-The log lists the tag and CAS numbers you scanned, so <strong>send it privately</strong>, not on a public page.</p>
-
-<p><small><a href="licenses.txt">Open-source licenses</a></small></p>
+<p class="foot"><a href="./">Open the scanner</a><a href="licenses.txt">Licenses</a></p>
 </main>
 </body>
 </html>

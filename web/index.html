@@ -5,7 +5,7 @@
 <!-- The browser blocks anything not from this site. Must stay above every script and resource. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#0d0d0d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -22,222 +22,245 @@
 <meta property="og:image" content="https://brimblestone.github.io/scooba-scan/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Scooba Scan, with a demo barcode tag for DBU">
+<meta property="og:image:alt" content="Scooba Scan, with a demo barcode label for DBU">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-  :root { --bg:#0b0f14; --panel:#121923; --line:#243142; --text:#e8eef6; --dim:#8a9bb0; --ok:#3ddc97; --warn:#ffb454; --bar:#58a6ff;
-          --top:env(safe-area-inset-top, 0px); --bottom:env(safe-area-inset-bottom, 0px); }
-  * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--text); font:14px/1.35 -apple-system, system-ui, sans-serif; overscroll-behavior:none; }
+  /* A bottle label: white tags with black type over the camera; one deep green for Find, Found and privacy. */
+  :root { --ink:#0d0d0d; --ink2:#1b1b19; --line:#43433e; --paper:#f7f6f1; --dim:#aaa69c; --green:#1d6b47; --on-green:#d9ede2;
+          --warn:#e8ad63; --warn-ink:#7a4700; --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          --top:env(safe-area-inset-top, 0px); --bottom:env(safe-area-inset-bottom, 0px); color-scheme:dark; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--ink); color:var(--paper); font:15px/1.35 -apple-system, system-ui, sans-serif; overscroll-behavior:none; }
+  ::selection { background:var(--green); color:var(--paper); }
+  :focus-visible { outline:2px solid var(--paper); outline-offset:2px; }
+  a { color:var(--paper); text-underline-offset:3px; }
+  svg.i { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  button, .btn { font:inherit; font-weight:600; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:0 14px; border-radius:6px; border:1px solid var(--line); background:var(--ink2); color:var(--paper); cursor:pointer; touch-action:manipulation; }
+  button:active, .btn:active { transform:translateY(1px); }
+  button:disabled { opacity:.6; }
+  .btn input { display:none; }
+  .primary { background:var(--paper); border-color:var(--paper); color:var(--ink); }
+  .green { background:var(--green); border-color:var(--green); color:var(--paper); }
 
   /* The camera fills the whole screen. */
-  #stage { position:fixed; inset:0; background:#000; }
+  #stage { position:fixed; inset:0; background:var(--ink); }
   video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
   /* While FOUND is showing, the picture that was read covers the camera. */
   #snap { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
-  #snap.boxed { object-fit:contain; background:#000; }
+  #snap.boxed { object-fit:contain; background:var(--ink); }
   #stage.found #snap { display:block; }
-  #flash { position:absolute; inset:0; border:5px solid var(--ok); opacity:0; transition:opacity .5s; pointer-events:none; }
-  #flash.on { opacity:1; transition:none; }
+  #flash { position:absolute; inset:0; border:6px solid var(--green); opacity:0; transition:opacity .5s ease-out; pointer-events:none; }
+  #flash.on, #stage.found #flash { opacity:1; transition:none; }
 
   /* Optional box that limits OCR to one region (off by default; barcodes always use the whole frame). */
-  #reticle { display:none; position:absolute; left:4%; right:4%; top:30%; height:30%; border:2px dashed rgba(255,255,255,.85); border-radius:10px; box-shadow:0 0 0 9999px rgba(0,0,0,.35); pointer-events:none; }
+  #reticle { display:none; position:absolute; left:4%; right:4%; top:30%; height:30%; border:2px solid var(--paper); border-radius:6px; box-shadow:0 0 0 9999px rgba(0,0,0,.4); pointer-events:none; }
   #stage.crop #reticle { display:block; }
-  #reticle span { position:absolute; left:8px; bottom:-26px; font-size:12px; color:#fff; text-shadow:0 1px 3px #000; }
+  #reticle span { position:absolute; left:0; bottom:-26px; font-size:12px; text-shadow:0 1px 3px #000; }
 
-  /* Top bar: live stats + settings button */
-  #top { position:absolute; left:8px; right:8px; top:calc(var(--top) + 8px); display:flex; gap:6px; align-items:flex-start; }
-  #hud { flex:1; display:flex; gap:6px; flex-wrap:wrap; pointer-events:none; }
-  .chip { background:rgba(11,15,20,.72); border:1px solid var(--line); border-radius:8px; padding:3px 8px; font-size:12px; font-variant-numeric:tabular-nums; backdrop-filter:blur(6px); }
-  .chip b { color:var(--bar); font-weight:600; }
-  #gear { flex:none; width:40px; height:40px; border-radius:12px; border:1px solid var(--line); background:rgba(11,15,20,.72); color:var(--text); font-size:20px; backdrop-filter:blur(6px); }
+  /* Top: live speed readouts and the settings button */
+  #top { position:absolute; z-index:4; left:8px; right:8px; top:calc(var(--top) + 8px); display:flex; gap:8px; align-items:flex-start; }
+  #hud { flex:1; display:flex; gap:4px; flex-wrap:wrap; pointer-events:none; visibility:hidden; }
+  #stage.running #hud { visibility:visible; }
+  .chip { background:rgba(13,13,13,.84); border-radius:4px; padding:4px 7px; color:var(--dim); font:12px var(--mono); font-variant-numeric:tabular-nums; }
+  .chip b { color:var(--paper); font-weight:600; }
+  #gear { width:44px; padding:0; border:0; background:rgba(13,13,13,.84); }
 
-  /* Start screen: the start button plus inventory loading, between the search bar and the bottom sheet. */
-  #startScreen { position:absolute; left:16px; right:16px; top:calc(var(--top) + 116px); bottom:36dvh; display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; overflow-y:auto; }
-  #startScreen > :first-child { margin-top:auto; }
-  #startScreen > :last-child { margin-bottom:auto; }
-  #startScreen > * { flex:none; }
-  #start { width:220px; height:60px; font-size:18px; font-weight:600; border:0; border-radius:14px; background:var(--bar); color:#04111f; }
-  .invinfo { color:var(--dim); font-size:13px; max-width:320px; overflow-wrap:anywhere; }
+  /* Start screen */
+  #startScreen { position:absolute; z-index:3; inset:0; display:flex; flex-direction:column; background:var(--ink); padding:calc(var(--top) + 64px) 24px calc(var(--bottom) + 18px); overflow-y:auto; }
+  #startScreen > * { width:100%; max-width:360px; margin-left:auto; margin-right:auto; flex:none; }
+  .start-main { display:flex; flex-direction:column; gap:10px; margin-top:auto; margin-bottom:auto; padding-bottom:16px; }
+  h1 { margin:0; font-size:34px; line-height:1.05; letter-spacing:-.025em; }
+  .tagline { margin:0 0 18px; color:var(--dim); font-size:17px; }
+  #start { height:58px; font-size:19px; }
+  .actions { display:flex; gap:8px; }
+  .actions > * { flex:1; padding:0 8px; white-space:nowrap; }
+  .invinfo { color:var(--dim); font-size:13px; overflow-wrap:anywhere; }
   .invinfo.warn { color:var(--warn); }
-  .privacy { margin:0; max-width:320px; padding:8px 12px; border:1px solid var(--ok); border-radius:10px; background:rgba(61,220,151,.1); font-size:13px; }
-  .privacy b { display:block; color:var(--ok); font-size:14px; }
-  #startScreen a, #panel a { color:var(--bar); font-size:13px; padding:4px; }
+  #startTarget { display:flex; align-items:center; gap:8px; border:2px solid var(--green); border-radius:6px; padding:2px 2px 2px 12px; font-weight:600; }
+  #startTarget span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #startTarget button { width:44px; padding:0; border:0; background:none; }
+  .privacy { margin:18px 0 0; background:var(--green); border-radius:6px; padding:13px 15px; line-height:1.6; }
+  .privacy b { display:flex; align-items:center; gap:8px; }
+  .privacy svg.i { width:17px; height:17px; }
+  .foot { display:flex; justify-content:space-between; align-items:center; gap:12px; color:var(--dim); font-size:13px; }
+  .foot a { display:inline-block; padding:10px 0; }
 
-  /* Bottom sheet: the latest reads, big. Tap the header to see more. */
-  #sheet { position:absolute; left:0; right:0; bottom:0; max-height:36dvh; display:flex; flex-direction:column; background:rgba(11,15,20,.88); border-top:1px solid var(--line); border-radius:18px 18px 0 0; backdrop-filter:blur(10px); padding-bottom:var(--bottom); transition:max-height .2s; }
-  #sheet.open { max-height:78dvh; }
-  #sheetHead { display:flex; align-items:center; gap:10px; padding:10px 14px 6px; cursor:pointer; user-select:none; }
-  #sheetHead::before { content:""; position:absolute; left:50%; top:6px; width:40px; height:4px; margin-left:-20px; border-radius:2px; background:var(--line); }
-  #status { flex:1; color:var(--dim); font-size:12px; min-height:1.4em; }
-  #count { color:var(--dim); font-size:12px; }
-  #list { overflow-y:auto; padding:0 12px 12px; -webkit-overflow-scrolling:touch; }
-  #dets { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
-  #dets li { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:grid; grid-template-columns:auto 1fr auto; gap:3px 10px; align-items:baseline; }
-  #dets li:first-child { border-color:var(--ok); }
-  #dets .kind { font-size:11px; border-radius:4px; padding:1px 6px; color:#04111f; font-weight:600; }
-  .k-bar { background:var(--bar); } .k-cas { background:var(--ok); } .k-fz { background:var(--warn); }
-  #dets .val { font:600 16px ui-monospace, Menlo, monospace; }
-  #dets .meta { color:var(--dim); font-size:12px; text-align:right; }
-  #dets .info { grid-column:1/-1; font-size:14px; line-height:1.3; word-break:break-word; }
-  #dets li:first-child .info > span { font-size:19px; font-weight:600; line-height:1.25; display:block; }
-  #dets .info small { color:var(--dim); display:block; font-size:13px; }
-  #dets .info.unk { color:var(--warn); }
-  #empty { color:var(--dim); padding:4px 2px 10px; }
+  /* A short message, only when something happens */
+  #status { position:absolute; z-index:7; left:50%; top:calc(var(--top) + 62px); transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); background:var(--paper); color:var(--ink); border-radius:6px; padding:8px 13px; font-size:14px; font-weight:600; text-align:center; box-shadow:0 6px 18px rgba(0,0,0,.4); pointer-events:none; }
 
-  /* Settings panel (hidden until the gear is tapped) */
-  #panel { position:absolute; inset:0; display:none; flex-direction:column; gap:12px; padding:calc(var(--top) + 14px) 16px calc(var(--bottom) + 16px); background:rgba(11,15,20,.96); overflow-y:auto; }
-  #panel.open { display:flex; }
-  #panel h2 { margin:0; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); }
+  /* Bottom: the latest read as a label, then Find and the scan modes. Swipe up for earlier reads. */
+  #sheet { position:absolute; z-index:2; left:0; right:0; bottom:0; display:flex; flex-direction:column; gap:6px; touch-action:none; }
+  #stage:not(.running) #sheet, #stage.found #sheet { display:none; }
+  #targetCard { display:none; margin:0 8px; padding:8px 4px 8px 12px; border:2px solid var(--green); border-radius:6px; background:rgba(13,13,13,.9); }
+  #targetCard.show { display:grid; grid-template-columns:1fr auto; column-gap:8px; align-items:center; }
+  #targetCard .t1 { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #targetCard .t2 { color:var(--dim); font-size:12px; grid-column:1; }
+  #targetCard button { grid-column:2; grid-row:1 / span 2; width:44px; padding:0; border:0; background:none; }
+  #more { align-self:center; min-height:32px; padding:0 12px; font-size:12px; border:0; background:rgba(13,13,13,.86); }
+  #dets { list-style:none; margin:0; padding:0 8px; display:grid; gap:6px; }
+  #sheet:not(.open) #dets li:nth-child(n+2) { display:none; }
+  #sheet.open #dets { max-height:58dvh; overflow-y:auto; touch-action:pan-y; }
+  #dets li { background:var(--paper); color:var(--ink); border-radius:6px; padding:9px 12px; overflow-wrap:anywhere; }
+  #dets b { display:block; font-size:19px; line-height:1.2; }
+  #dets b.num { font-family:var(--mono); font-size:18px; }
+  #dets .line { display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:14px; }
+  #dets .cas { font:13px var(--mono); white-space:nowrap; }
+  #dets em { display:block; font-style:normal; font-weight:700; font-size:13px; color:var(--warn-ink); }
+  #dets li.unknown .line { font-weight:700; color:var(--warn-ink); }
+  #dock { display:flex; gap:8px; background:var(--ink); padding:8px 8px calc(var(--bottom) + 8px); }
+  #findBtn { width:96px; flex:none; }
+  #modes { flex:1; display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:6px; }
+  #modes button { flex:1; min-height:38px; padding:0 2px; border:0; border-radius:4px; background:none; color:var(--dim); font-size:13px; }
+  #modes button.on { background:var(--paper); color:var(--ink); }
+
+  /* Found: the picture that was read stays visible above this. */
+  #found { display:none; position:absolute; z-index:5; left:0; right:0; bottom:0; background:var(--green); padding:16px 18px calc(var(--bottom) + 16px); box-shadow:0 -8px 28px rgba(0,0,0,.45); }
+  #found.show { display:grid; gap:3px; animation:rise .28s cubic-bezier(.16,1,.3,1) both; }
+  #found .big { font-size:38px; font-weight:800; line-height:1; letter-spacing:-.02em; margin-bottom:6px; }
+  #found .nm { font-size:17px; overflow-wrap:anywhere; }
+  #found .wh { font-size:23px; font-weight:700; line-height:1.2; }
+  #found .ot { font-size:13px; color:var(--on-green); }
+  #found .check { font-weight:700; color:var(--paper); }
+  #found .row { margin-top:10px; flex-wrap:nowrap; }
+  #found button { flex:1; min-height:48px; }
+  #keepLooking { background:var(--paper); border-color:var(--paper); color:var(--green); }
+  #doneFind { background:none; border:2px solid var(--paper); }
+  @keyframes rise { from { transform:translateY(100%); } to { transform:none; } }
+  #confetti { position:absolute; z-index:5; inset:0; width:100%; height:100%; pointer-events:none; }
+  @media (prefers-reduced-motion: reduce) { #found.show { animation:none; } }
+
+  /* Settings and Find cover the screen */
+  #panel, #findPanel { position:absolute; z-index:6; inset:0; display:none; flex-direction:column; gap:10px; background:var(--ink); padding:calc(var(--top) + 12px) 16px calc(var(--bottom) + 16px); overflow-y:auto; }
+  #panel.open, #findPanel.open { display:flex; }
+  #panel > * { flex:none; }
+  .head { display:flex; justify-content:space-between; align-items:center; }
+  h2 { margin:0; font-size:22px; letter-spacing:-.01em; }
+  h3 { margin:14px 0 0; font-size:14px; color:var(--dim); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  label { color:var(--dim); font-size:12px; display:grid; gap:2px; }
-  select, button.sm { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font-size:14px; }
-  label.chk { display:flex; align-items:center; gap:8px; color:var(--text); font-size:15px; }
-  .filebtn { cursor:pointer; display:inline-block; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; color:var(--text); font-size:14px; }
-  .filebtn input { display:none; }
-  #closePanel { align-self:flex-end; }
-  #build { color:var(--dim); font-size:11px; margin-top:auto; }
-
-  /* Find mode */
-  /* A full-width search bar under the stats, so Find is impossible to miss. */
-  #findBtn { position:absolute; left:8px; right:8px; top:calc(var(--top) + 56px); height:48px; display:flex; align-items:center; gap:10px; padding:0 14px; text-align:left; border-radius:14px; border:1px solid var(--bar); background:rgba(11,15,20,.82); color:var(--text); font-size:16px; backdrop-filter:blur(8px); }
-  #findBtn .ico { font-size:18px; }
-  #findBtn #findLabel { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #findBtn.on { border-color:var(--ok); box-shadow:0 0 0 2px rgba(61,220,151,.35); }
-  #targetCard { display:none; margin:0 12px 8px; padding:10px 12px; border:1px solid var(--ok); border-radius:12px; background:rgba(61,220,151,.08); }
-  #targetCard.show { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:start; }
-  #targetCard .t1 { font-weight:600; font-size:16px; }
-  #targetCard .t2 { color:var(--dim); font-size:13px; grid-column:1/-1; }
-  #targetCard button { grid-row:1; grid-column:2; background:none; border:0; color:var(--dim); font-size:22px; padding:0 4px; }
-  #findPanel { position:absolute; inset:0; display:none; flex-direction:column; gap:10px; padding:calc(var(--top) + 14px) 16px calc(var(--bottom) + 16px); background:rgba(11,15,20,.97); }
-  #findPanel.open { display:flex; }
-  #findInput { flex:1; min-width:0; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:17px; }
+  label.chk { display:flex; align-items:center; gap:12px; min-height:40px; }
+  input[type=checkbox] { width:20px; height:20px; margin:0; accent-color:var(--green); }
+  details summary { cursor:pointer; font-weight:600; padding:10px 0; margin-top:8px; } /* keeps the open/close arrow */
+  details label.sel { display:grid; gap:4px; color:var(--dim); font-size:13px; margin-bottom:8px; }
+  select { font:inherit; min-height:44px; padding:0 10px; border-radius:6px; border:1px solid var(--line); background:var(--ink2); color:var(--paper); }
+  .links { display:flex; flex-wrap:wrap; column-gap:18px; margin-top:8px; }
+  .links a { padding:10px 0; }
+  #build { color:var(--dim); font:12px var(--mono); margin-top:auto; }
+  #findInput { flex:1; min-width:0; height:48px; font:inherit; font-size:17px; padding:0 12px; border:0; border-radius:6px; background:var(--paper); color:var(--ink); caret-color:var(--green); color-scheme:light; }
+  #findInput::placeholder { color:#5f5c55; }
   #findHint { color:var(--dim); font-size:13px; }
-  #findResults { list-style:none; margin:0; padding:0; display:grid; gap:8px; overflow-y:auto; }
-  #findResults button { width:100%; text-align:left; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:2px; font-size:14px; }
-  #findResults .n { font-weight:600; font-size:16px; }
-  #findResults small { color:var(--dim); font-size:13px; }
-  /* At the bottom, with the sheet put away, so the picture that was read stays visible above it. */
-  #stage.found #sheet { display:none; }
-  #found { display:none; position:absolute; left:12px; right:12px; bottom:calc(var(--bottom) + 12px); padding:14px 16px; border-radius:16px; background:rgba(14,60,40,.96); border:2px solid var(--ok); box-shadow:0 8px 30px rgba(0,0,0,.5); }
-  #found.show { display:grid; gap:4px; }
-  #found .big { font-size:26px; font-weight:800; color:var(--ok); }
-  #found .nm { font-size:19px; font-weight:600; }
-  #found .wh { font-size:15px; }
-  #found .ot { font-size:13px; color:#bfe9d4; }
-  #found .row { margin-top:8px; }
-  #found button { background:var(--ok); color:#04111f; border:0; border-radius:10px; padding:11px 16px; font-size:15px; font-weight:700; }
-  #found button.alt { background:transparent; color:var(--text); border:1px solid var(--line); font-weight:600; }
-  #stage.found #flash { opacity:1; transition:none; animation:glow 0.9s ease-in-out infinite alternate; }
-  #confetti { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  /* Scan mode picker, always reachable at the bottom of the screen */
-  #modes { display:flex; gap:6px; padding:0 12px 4px; }
-  #modes button { flex:1; padding:9px 4px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:13px; font-weight:600; }
-  #modes button.on { border-color:var(--bar); background:rgba(88,166,255,.18); color:#fff; }
-  #modeHint { padding:0 14px 8px; color:var(--dim); font-size:12px; line-height:1.3; }
-  #found.show { animation:pop .45s cubic-bezier(.2,1.4,.4,1) both; }
-  #found.show .big { animation:wiggle 1.2s ease-in-out .3s 2; }
-  @keyframes pop { from { transform:scale(.55); opacity:0; } to { transform:scale(1); opacity:1; } }
-  @keyframes glow { from { box-shadow:inset 0 0 18px rgba(61,220,151,.35); } to { box-shadow:inset 0 0 70px rgba(61,220,151,.9); } }
-  @keyframes wiggle { 0%,100% { transform:rotate(0) scale(1); } 25% { transform:rotate(-3deg) scale(1.08); } 75% { transform:rotate(3deg) scale(1.08); } }
-  @media (prefers-reduced-motion: reduce) {
-    #found.show, #found.show .big, #stage.found #flash { animation:none; }
-  }
+  #findHint:empty { display:none; }
+  #findResults { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+  #findResults button { width:100%; display:grid; justify-content:stretch; gap:2px; text-align:left; padding:10px 12px; border:0; background:var(--paper); color:var(--ink); font-weight:400; overflow-wrap:anywhere; }
+  #findResults .n { font-weight:700; font-size:17px; }
+  #findResults small { color:#4c4a44; font-size:13px; }
 </style>
 </head>
 <body>
+<!-- One drawn icon set, used with <use>. -->
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
 <div id="stage">
   <video id="video" playsinline muted autoplay></video>
   <img id="snap" alt="The picture the match was read from">
-  <div id="reticle"><span>Line the CAS number up inside the box</span></div>
+  <div id="reticle"><span>CAS number inside the box</span></div>
   <div id="flash"></div>
   <div id="top">
     <div id="hud">
-      <span class="chip">inventory <b id="s-inv">none</b></span>
+      <span class="chip">barcode <b id="s-bfps">–</b> fps</span>
+      <span class="chip">OCR <b id="s-oms">–</b> ms</span>
+      <span class="chip">inv <b id="s-inv">none</b></span>
     </div>
-    <button id="gear" aria-label="Settings">⚙︎</button>
+    <button id="gear" type="button" aria-label="Settings"><svg class="i"><use href="#i-settings"/></svg></button>
   </div>
-  <button id="findBtn" type="button"><span class="ico">🔍</span><span id="findLabel">Find a chemical — name or CAS</span></button>
+
   <div id="startScreen">
-    <button id="start">Start camera</button>
-    <div class="invinfo" id="invSummary" role="status"></div>
-    <label class="filebtn"><span class="invLabel">Load inventory CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
-    <!-- Offered only while no inventory is loaded, so the demo can never replace a real one. -->
-    <button type="button" class="sm" id="demoBtn" hidden>▶ Try the demo (made-up inventory)</button>
-    <a id="demoLink" href="demo.html" target="_blank" rel="noopener" hidden>Demo barcodes: open on a second screen</a>
-    <p class="privacy"><b>🔒 No data is sent to the cloud</b>Camera, scans and inventory stay on this phone.</p>
-    <a href="help.html" target="_blank" rel="noopener">How to use · always check the printed label before using a chemical</a>
+    <div class="start-main">
+      <h1>Scooba Scan</h1>
+      <p class="tagline">Find the bottle.</p>
+      <div id="startTarget" hidden><span id="startTargetName"></span><button type="button" id="startTargetClear" aria-label="Stop looking"><svg class="i"><use href="#i-close"/></svg></button></div>
+      <button id="start" class="primary" type="button">Start camera</button>
+      <div class="actions">
+        <button type="button" class="green" id="findStart"><svg class="i"><use href="#i-search"/></svg>Find</button>
+        <label class="btn"><span class="invLabel">Load CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
+        <!-- Offered only while no inventory is loaded, so the demo can never replace a real one. -->
+        <button type="button" id="demoBtn" hidden>Try demo</button>
+      </div>
+      <div class="invinfo" id="invSummary" role="status"></div>
+      <a id="demoLink" href="demo.html" target="_blank" rel="noopener" hidden>Demo barcodes (open on a second screen)</a>
+      <div class="privacy"><b><svg class="i"><use href="#i-lock"/></svg>Stays on this phone</b>No cloud, no account<br>One inventory file per browser</div>
+    </div>
+    <div class="foot"><a href="help.html" target="_blank" rel="noopener">How to use</a><span>Check labels before use</span></div>
+  </div>
+
+  <div id="sheet">
+    <div id="targetCard"><span class="t1" id="tgtName"></span><span class="t2" id="tgtInfo"></span><button id="tgtClear" type="button" aria-label="Stop looking"><svg class="i"><use href="#i-close"/></svg></button></div>
+    <button type="button" id="more" hidden></button>
+    <ul id="dets"></ul>
+    <div id="dock">
+      <button id="findBtn" class="green" type="button"><svg class="i"><use href="#i-search"/></svg>Find</button>
+      <div id="modes" role="group" aria-label="Scan mode">
+        <button type="button" data-mode="fast">Fast</button>
+        <button type="button" data-mode="balanced">Balanced</button>
+        <button type="button" data-mode="cas">CAS</button>
+      </div>
+    </div>
   </div>
 
   <canvas id="confetti"></canvas>
 
   <div id="found">
-    <div class="big">🎉 FOUND!</div>
+    <div class="big">Found</div>
     <div class="nm" id="foundName"></div>
     <div class="wh" id="foundWhere"></div>
+    <div class="ot" id="foundDetail"></div>
     <div class="ot" id="foundOthers"></div>
-    <div class="ot">⚠ This is the picture that was read. Check the printed label before taking the bottle.</div>
-    <div class="row"><button id="keepLooking">Keep looking</button><button class="alt" id="doneFind">Done</button></div>
+    <div class="ot check">Check the label.</div>
+    <div class="row"><button id="keepLooking" type="button">Next</button><button id="doneFind" type="button">Done</button></div>
   </div>
 
-  <div id="sheet">
-    <div id="sheetHead"><span id="status">Idle. Tap “Start camera”.</span><span id="count"></span></div>
-    <div id="modes" role="group" aria-label="Scan mode">
-      <button type="button" data-mode="fast">⚡ Fast</button>
-      <button type="button" data-mode="balanced">⚖ Balanced</button>
-      <button type="button" data-mode="cas">🔎 CAS</button>
-    </div>
-    <div id="modeHint"></div>
-    <div id="targetCard"><span class="t1" id="tgtName"></span><button id="tgtClear" aria-label="Stop looking">✕</button><span class="t2" id="tgtInfo"></span></div>
-    <div id="list">
-      <ul id="dets"></ul>
-      <div id="empty">Nothing yet. Point the camera at a bottle's barcode tag or label.</div>
-    </div>
-  </div>
+  <div id="status" role="status" hidden></div>
 
   <div id="panel">
-    <button class="sm" id="closePanel">Done</button>
-    <h2>Scanning</h2>
+    <div class="head"><h2>Settings</h2><button id="closePanel" type="button">Done</button></div>
+    <h3>Inventory</h3>
     <div class="row">
-      <label class="chk"><input type="checkbox" id="useBar" checked> Barcode (whole frame)</label>
-      <label class="chk"><input type="checkbox" id="useCrop"> Read CAS only inside a box</label>
-      <label class="chk"><input type="checkbox" id="useBlur" checked> Skip blurry frames</label>
-      <label class="chk"><input type="checkbox" id="useVendor"> Also read vendor QR / Data Matrix codes (slower)</label>
-    </div>
-    <h2>Lab inventory</h2>
-    <div class="row">
-      <label class="filebtn"><span class="invLabel">Load inventory CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
-      <button class="sm" id="invClear">Clear inventory</button>
+      <label class="btn"><span class="invLabel">Load CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
+      <button type="button" id="invClear">Clear</button>
     </div>
     <div class="invinfo" id="invInfo" role="status"></div>
-    <h2>Speed</h2>
-    <div class="row">
-      <span class="chip">barcode <b id="s-bfps">–</b> fps</span>
-      <span class="chip">OCR <b id="s-oms">–</b> ms</span>
-      <span class="chip">camera <b id="s-cam">–</b></span>
-      <span class="chip" hidden><b id="s-ofps">–</b> OCR fps · skipped <b id="s-skip">0</b></span>
+    <h3>Scanning</h3>
+    <div>
+      <label class="chk"><input type="checkbox" id="useBar" checked> Read barcodes</label>
+      <label class="chk"><input type="checkbox" id="useCrop"> Read CAS inside a box only</label>
+      <label class="chk"><input type="checkbox" id="useBlur" checked> Skip blurry frames</label>
+      <label class="chk"><input type="checkbox" id="useVendor"> Vendor 2D codes (slower)</label>
     </div>
-    <h2>Tuning</h2>
-    <div class="row">
-      <label>Camera
-        <select id="camRes"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="3840x2160">4K (trial: reads smaller/farther tags, slower)</option></select></label>
-      <label>CAS reader zoom
+    <details>
+      <summary>Advanced</summary>
+      <label class="sel">Camera
+        <select id="camRes"><option value="1280x720">720p</option><option value="1920x1080" selected>1080p</option><option value="3840x2160">4K (slower)</option></select></label>
+      <label class="sel">CAS box zoom
         <select id="ocrScale"><option value="1">×1</option><option value="1.5" selected>×1.5</option><option value="2">×2</option></select></label>
-      <label>CAS reader mode
-        <select id="psm"><option value="11" selected>sparse (11)</option><option value="6">block (6)</option><option value="3">auto (3)</option></select></label>
-    </div>
-    <div class="row">
-      <button class="sm" id="reset">Reset list</button>
-      <button class="sm" id="copy">Copy log</button>
-    </div>
-    <div class="row"><a href="help.html" target="_blank" rel="noopener">How to use</a><a href="demo.html" target="_blank" rel="noopener">Demo barcodes</a><a href="licenses.txt" target="_blank" rel="noopener">Open-source licenses</a></div>
+      <label class="sel">CAS reader mode
+        <select id="psm"><option value="11" selected>Sparse text</option><option value="6">Block</option><option value="3">Automatic</option></select></label>
+      <button type="button" id="reset">Reset list</button>
+    </details>
+    <div class="row"><button type="button" id="copy">Copy log</button></div>
+    <div class="links"><a href="help.html" target="_blank" rel="noopener">How to use</a><a href="demo.html" target="_blank" rel="noopener">Demo barcodes</a><a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></div>
+    <!-- Not shown; kept for Copy log. -->
+    <div hidden><span id="s-cam">–</span> <span id="s-ofps">–</span> <span id="s-skip">0</span></div>
     <div id="build" data-build="__BUILD__">Scooba Scan</div>
   </div>
 
   <div id="findPanel">
     <div class="row" style="flex-wrap:nowrap">
-      <input id="findInput" type="search" placeholder="Name, abbreviation or CAS" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-      <button class="sm" id="closeFind">Cancel</button>
+      <input id="findInput" type="search" placeholder="Name, abbreviation, CAS" aria-label="Find a chemical" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button type="button" id="closeFind">Cancel</button>
     </div>
     <div id="findHint"></div>
     <ul id="findResults"></ul>

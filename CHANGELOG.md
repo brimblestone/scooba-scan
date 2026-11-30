@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0 — 2026-11-30
+A shorter, redesigned interface that looks like a bottle label: white tags with black type, one deep green.
+- **More camera view.** The latest read is a small label; swipe up (or tap "earlier reads") for older ones. The idle
+  messages and mode explanation are gone; short notes appear only when something happens.
+- **Find** moved to a green button beside the scan modes, and is also on the start screen.
+- Live barcode fps, OCR time and inventory count are back at the top of the camera view.
+- Start screen: Start camera, Find, Load CSV and Try demo, with a green note that everything stays on the phone and
+  that each browser holds one inventory file.
+- Found panel leads with the shelf location; "Keep looking" is now "Next".
+- Settings are shorter, with tuning under "Advanced". The how-to page is cut to one short page.
+- Emoji replaced by a drawn icon set. New app icon, link preview, demo page and screenshots.
+- Scanning, matching, storage and privacy are unchanged.
+
 ## 1.7.0 — 2026-11-30
 - Find: a printed CAS number must now be read twice, from two different pictures, before FOUND. Barcode tags still
   count at once.

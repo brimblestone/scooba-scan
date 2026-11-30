@@ -1,13 +1,20 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=170202611301811';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=170202611301811';
-import { findAbbreviation } from './src/abbrev.js?v=170202611301811';
+import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=200202611301835';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=200202611301835';
+import { findAbbreviation } from './src/abbrev.js?v=200202611301835';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
 const $ = (id) => document.getElementById(id);
 const video = $('video');
-const status = (t) => ($('status').textContent = t);
+// A short message, shown only when something happens. ms = 0 keeps it until it is replaced or cleared ('').
+let toastTimer = 0;
+function status(text, ms = 3500) {
+  const el = $('status');
+  clearTimeout(toastTimer);
+  el.textContent = text; el.hidden = !text;
+  if (text && ms) toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
 // Stamped by `npm run build`; the dev server leaves the placeholder, shown as "dev".
 const BUILD = $('build').dataset.build.startsWith('__') ? 'dev' : $('build').dataset.build;
 $('build').textContent = `Scooba Scan · build ${BUILD}`;
@@ -34,23 +41,26 @@ const saveInventory = (inv, name, savedAt) => kv('put', 'inventory', { container
 let invMeta = null;  // { name, savedAt } of the loaded file, or { demo: true }
 let invError = '';   // why the last file was refused (shown until a good one is loaded)
 let restored = false; // true once the saved inventory has been looked for
-// The inventory's size, load date and file name, on the start screen and in settings.
+// The inventory's size and age on the start screen; settings also names the file.
 function showInventoryInfo() {
-  let text = 'No inventory loaded. Load your lab’s CSV to see chemical names and locations.', warn = false;
+  let text = 'No inventory loaded', file = '', warn = false;
   const demo = !!(invMeta && invMeta.demo);
   if (inventory && demo) {
-    text = `Demo: ${inventory.size} made-up containers, not saved on this phone. Scan the demo barcodes, or load your own CSV.`;
+    text = `Demo: ${inventory.size} made-up containers, not saved`;
   } else if (inventory && invMeta) {
     const days = ageInDays(invMeta.savedAt);
-    const when = new Date(invMeta.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    const when = new Date(invMeta.savedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     warn = days >= STALE_DAYS;
-    text = `${inventory.size} containers · loaded ${when} (${days === 0 ? 'today' : days === 1 ? '1 day ago' : days + ' days ago'}) from ${invMeta.name}`
-      + (warn ? '. It may be out of date: load a fresh export.' : '');
-    if (invMeta.problem) { text += '. ⚠ ' + invMeta.problem; warn = true; }
+    text = `${plural(inventory.size, 'container')} · loaded ${days === 0 ? 'today' : `${when} (${days} d ago)`}`
+      + (warn ? '. May be out of date: load a fresh export.' : '');
+    file = invMeta.name;
+    if (invMeta.problem) { text += '. ' + invMeta.problem; warn = true; }
   }
-  if (invError) { text = invError + (inventory ? ' Your current inventory was kept: ' + text : ''); warn = true; }
-  for (const id of ['invSummary', 'invInfo']) { $(id).textContent = text; $(id).classList.toggle('warn', warn); }
-  document.querySelectorAll('.invLabel').forEach((el) => (el.textContent = inventory && !demo ? 'Replace inventory CSV' : 'Load inventory CSV'));
+  if (invError) { text = invError + (inventory ? ' Kept your current inventory: ' + text : ''); warn = true; }
+  $('invSummary').textContent = text;
+  $('invInfo').textContent = file ? `${text} · ${file}` : text;
+  for (const id of ['invSummary', 'invInfo']) $(id).classList.toggle('warn', warn);
+  document.querySelectorAll('.invLabel').forEach((el) => (el.textContent = inventory && !demo ? 'Replace CSV' : 'Load CSV'));
   $('demoBtn').hidden = !restored || !!inventory;
   $('demoLink').hidden = !demo;
 }
@@ -61,8 +71,8 @@ async function loadDemo() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const inv = Inventory.fromCsv(await res.text());
     if (inventory) return; // a real file was loaded meanwhile: never replace it
-    setInventory(inv, { demo: true }, 'Demo loaded: made-up inventory. Open the demo barcodes on a second screen.');
-  } catch (e) { invError = 'The demo could not be loaded (' + reason(e) + ').'; status(invError); showInventoryInfo(); }
+    setInventory(inv, { demo: true }, 'Demo loaded');
+  } catch (e) { invError = 'The demo could not be loaded (' + reason(e) + ').'; showInventoryInfo(); }
 }
 function setInventory(inv, meta, label) {
   inventory = inv; invMeta = meta; invError = '';
@@ -78,16 +88,16 @@ async function loadInventoryText(text, name) {
   const savedAt = Date.now();
   try {
     await saveInventory(inv, name, savedAt);
-    setInventory(inv, { name, savedAt }, 'Inventory loaded: ' + inv.size + ' containers. Saved on this device only.');
+    setInventory(inv, { name, savedAt }, `Loaded ${inv.size} containers`);
   } catch (e) { // usable now, but say plainly that it will not be there next time
     setInventory(inv, { name, savedAt, problem: 'NOT saved on this phone (' + reason(e) + '). It will be gone when the app closes, and an older saved file may come back.' },
-      'Inventory loaded for now, but it could not be saved.');
+      'Loaded, but NOT saved');
   }
 }
 async function restoreInventory() {
   let saved;
   try { saved = await kv('get', 'inventory'); }
-  catch (e) { invError = 'The saved inventory could not be opened (' + reason(e) + '). Load the export again.'; status(invError); showInventoryInfo(); return; }
+  catch (e) { invError = 'The saved inventory could not be opened (' + reason(e) + '). Load the export again.'; showInventoryInfo(); return; }
   if (!saved) return;
   // Versions before 1.5.2 saved the whole file. Keep only what the app shows and overwrite that saved copy.
   const wholeFile = typeof saved.text === 'string';
@@ -96,32 +106,30 @@ async function restoreInventory() {
   catch (e) {
     invError = 'The saved inventory could not be read. ' + reason(e) + ' Load the export again.';
     if (wholeFile) await kv('del', 'inventory').catch(() => { invError += ' The old saved file is still on this phone.'; });
-    status(invError); showInventoryInfo(); return;
+    showInventoryInfo(); return;
   }
   const meta = { name: saved.name, savedAt: saved.savedAt };
   if (wholeFile) {
     try { await saveInventory(inv, meta.name, meta.savedAt); }
     catch (e) { meta.problem = 'An older full copy of your file is still saved on this phone (' + reason(e) + '). Load the export again.'; }
   }
-  setInventory(inv, meta, 'Inventory restored: ' + saved.name);
+  setInventory(inv, meta);
 }
-// What the inventory says about a detection: { lines: [...], unknown: bool } or null
+// What the inventory says about a detection: { name, cas, place, note, unknown } or null
 function describe(d) {
   if (!inventory) return null;
   if (d.kind === 'barcode') {
     const rows = inventory.lookupBarcode(d.value);
     if (rows.length) {
       const c = rows[0];
-      const lines = [[c.name, c.cas].filter(Boolean).join(' · '), [c.where, c.amount].filter(Boolean).join(' · ')].filter(Boolean);
-      if (rows.length > 1) lines.push('⚠ ' + rows.length + ' containers share this number');
-      return { lines };
+      return { name: c.name || c.cas || d.value, cas: c.cas, place: [c.where, c.amount].filter(Boolean).join(' · '),
+        note: rows.length > 1 ? rows.length + ' containers share this number' : '' };
     }
-    return /^[0-9]{5,11}$/.test(d.value) ? { lines: ['Not in inventory'], unknown: true } : null; // vendor 2D codes etc. are not lab tags
+    return /^[0-9]{5,11}$/.test(d.value) ? { name: d.value, note: 'Not in inventory', unknown: true } : null; // vendor 2D codes etc. are not lab tags
   }
   const rows = inventory.lookupCas(d.value);
-  if (!rows.length) return { lines: ['CAS not in inventory'], unknown: true };
-  const places = [...new Set(rows.map((r) => r.where).filter(Boolean))].slice(0, 2).join(' | ');
-  return { lines: [rows[0].name, rows.length + ' container' + (rows.length > 1 ? 's' : '') + ' in inventory' + (places ? ': ' + places : '')] };
+  if (!rows.length) return { name: d.value, note: 'Not in inventory', unknown: true };
+  return { name: rows[0].name || d.value, cas: d.value, place: [plural(rows.length, 'container'), whereOf(rows, 2)].filter(Boolean).join(' · ') };
 }
 
 let stream = null, running = false, t0 = 0, skipped = 0;
@@ -132,10 +140,11 @@ let stream = null, running = false, t0 = 0, skipped = 0;
 //   balanced: tags first. One text reader that only works when no lab tag has been read for a moment.
 //   cas:      reads printed CAS text all the time with two readers (plus tags). Slowest, most thorough.
 const MODES = {
-  fast:     { workers: 0, gated: false, hint: 'Tags only. Fastest and coolest, but a bottle without a tag is not read.' },
-  balanced: { workers: 1, gated: true,  hint: 'Tags first. Reads the printed CAS only when no tag is in view.' },
-  cas:      { workers: 2, gated: false, hint: 'Reads printed CAS text all the time, plus tags. Slowest, most thorough.' },
+  fast:     { workers: 0, gated: false, hint: 'Fast: tags only' },
+  balanced: { workers: 1, gated: true,  hint: 'Balanced: tags first, then CAS text' },
+  cas:      { workers: 2, gated: false, hint: 'CAS: reads text and tags, slower' },
 };
+const LOADING_TEXT_READER = 'Loading text reader…';
 let mode = 'balanced';
 try { const saved = localStorage.getItem('scooba.mode'); if (saved && MODES[saved]) mode = saved; } catch {}
 let lastTagAt = -1e9; // when a lab tag was last read (balanced mode pauses the text reader while tags are being read)
@@ -177,7 +186,6 @@ async function keepAwake() {
 }
 
 let restarting = false, restarts = 0;
-const scanMessage = () => (target ? 'Scanning for ' + target.label + '…' : 'Scanning. Hold a bottle in view, tag or label facing the camera.');
 // After switching apps an iPhone can come back with the picture frozen or the camera gone. Try to resume it, and
 // start the camera afresh if no new picture arrives. `force` restarts without checking (the "Restart camera" button).
 async function resumeCamera(force = false) {
@@ -195,15 +203,15 @@ async function resumeCamera(force = false) {
       dead = video.currentTime === before || track.muted || track.readyState === 'ended';
     }
     if (dead) {
-      status('Restarting the camera…');
+      status('Restarting camera…', 0);
       await startCamera();
       restarts++;
       $('startScreen').style.display = 'none';
-      status(scanMessage());
+      status('');
     }
   } catch (e) {
     $('startScreen').style.display = ''; $('start').disabled = false; $('start').textContent = 'Restart camera';
-    status('The camera stopped: ' + (e && e.message || e));
+    status('Camera stopped: ' + (e && e.message || e), 0);
   } finally { restarting = false; }
 }
 
@@ -339,7 +347,7 @@ function record(kind, value, sub, frame) {
     const m = evalMatch(kind, value);
     // A tag counts at once. Printed text must be read twice, from two different pictures.
     if (m && (kind === 'barcode' || textReads.add(value, frame.at))) onFound(m, kind, value, frame);
-    else if (m) status('Read ' + value + ' once. Hold the label steady to confirm…');
+    else if (m) status(value + ' read once. Hold steady.');
   }
   const key = `${kind}:${value}`;
   const now = Math.round(performance.now() - t0);
@@ -349,7 +357,7 @@ function record(kind, value, sub, frame) {
     detections.set(key, { kind, value, tier: sub, count: 1, firstMs: now, lastMs: now });
     $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 80);
     if (navigator.vibrate) navigator.vibrate(60);
-    $('list').scrollTop = 0;
+    $('dets').scrollTop = 0;
     render(); // a new bottle: show it immediately
   }
 }
@@ -366,26 +374,25 @@ function render() {
   const ul = $('dets'); ul.textContent = '';
   // Newest *new* bottle first, so the list does not reshuffle while the same bottle keeps being read.
   const items = [...detections.values()].sort((a, b) => b.firstMs - a.firstMs);
-  $('empty').style.display = items.length ? 'none' : '';
-  $('count').textContent = items.length ? items.length + ' read' : '';
+  if (items.length < 2) $('sheet').classList.remove('open');
+  $('more').hidden = items.length < 2;
+  $('more').textContent = $('sheet').classList.contains('open') ? 'Hide earlier' : plural(items.length - 1, 'earlier read');
+  // Each read is a small label: what it is, where it lives, its CAS number.
+  const add = (parent, tag, className, text) => { const n = document.createElement(tag); n.className = className; n.textContent = text; parent.append(n); return n; };
   for (const d of items) {
-    const li = document.createElement('li');
-    const kind = document.createElement('span');
-    const fuzzy = d.kind === 'cas' && d.tier === 'fuzzy';
-    kind.className = 'kind ' + (d.kind === 'barcode' ? 'k-bar' : fuzzy ? 'k-fz' : 'k-cas');
-    kind.textContent = d.kind === 'barcode' ? d.tier : fuzzy ? 'CAS?' : 'CAS';
-    const val = document.createElement('span'); val.className = 'val'; val.textContent = d.value;
-    const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = `first ${(d.firstMs / 1000).toFixed(1)}s · ×${d.count}`;
-    li.append(kind, val, meta);
     const info = describe(d);
-    if (info) {
-      const el = document.createElement('div'); el.className = 'info' + (info.unknown ? ' unk' : '');
-      info.lines.forEach((t, i) => { const n = document.createElement(i ? 'small' : 'span'); n.textContent = t; el.append(n); });
-      li.append(el);
-    }
-    ul.append(li);
+    const li = add(ul, 'li', info && info.unknown ? 'unknown' : '', '');
+    add(li, 'b', info && !info.unknown ? '' : 'num', info ? info.name : d.value);
+    const line = add(li, 'div', 'line', '');
+    add(line, 'span', '', info ? (info.unknown ? info.note : info.place) : d.kind === 'barcode' ? 'Barcode' : 'CAS read from label');
+    if (info && info.cas) add(line, 'span', 'cas', info.cas);
+    if (d.kind === 'cas' && d.tier === 'fuzzy') add(li, 'em', '', 'CAS? Compare with the label');
+    if (info && !info.unknown && info.note) add(li, 'em', '', info.note);
   }
+}
+function showEarlier(open) {
+  $('sheet').classList.toggle('open', open);
+  render();
 }
 
 function fps(times) {
@@ -430,10 +437,10 @@ function applyMode() {
         ocrLane(lane, document.createElement('canvas')); // start reading as soon as this one is ready
       }
     } catch (e) {
-      status('Text reader unavailable (' + (e && e.message || e) + '). Tag scanning still works.');
+      status('Text reader unavailable (' + (e && e.message || e) + '). Tags still work.', 8000);
     }
     ocrLoading = false;
-    if ($('status').textContent.includes('text reader loading')) status($('status').textContent.replace(' (text reader loading…)', ''));
+    if ($('status').textContent === LOADING_TEXT_READER) status('');
   })();
 }
 
@@ -441,32 +448,36 @@ function applyMode() {
 $('start').addEventListener('click', async () => {
   unlockAudio(); // sounds need a tap to be allowed on iPhone
   if (running) { resumeCamera(true); keepAwake(); return; } // "Restart camera": the scan loops are still running
-  $('start').disabled = true; status('Starting camera…');
+  $('start').disabled = true; status('Starting camera…', 0);
   try {
     await startCamera();
     $('startScreen').style.display = 'none';
+    $('stage').classList.add('running');
     running = true; t0 = performance.now();
-    status(scanMessage() + (MODES[mode].workers ? ' (text reader loading…)' : ''));
+    status(MODES[mode].workers ? LOADING_TEXT_READER : '', 0);
     keepAwake();
     barcodeLoop();  // tags are read right away...
     applyMode();    // ...while the text reader (if this mode uses one) loads in the background and joins in when ready
   } catch (e) {
-    $('start').disabled = false; status('Error: ' + (e && e.message || e));
+    $('start').disabled = false; status('Camera error: ' + (e && e.message || e), 0);
   }
 });
 $('camRes').addEventListener('change', async () => { if (stream) { await startCamera(); } });
 document.querySelectorAll('.invFile').forEach((input) => input.addEventListener('change', async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try { await loadInventoryText(await f.text(), f.name); }
-  catch (err) { invError = 'Could not load ' + f.name + '. ' + (err && err.message || err); status(invError); showInventoryInfo(); }
+  catch (err) {
+    invError = 'Could not load ' + f.name + '. ' + (err && err.message || err); showInventoryInfo();
+    if (running) status(invError, 8000);
+  }
   e.target.value = '';
 }));
 $('demoBtn').addEventListener('click', loadDemo);
 $('invClear').addEventListener('click', async () => {
-  if (invMeta && invMeta.demo) { setInventory(null, null, 'Demo closed.'); return; } // nothing of it was saved
+  if (invMeta && invMeta.demo) { setInventory(null, null, 'Demo closed'); return; } // nothing of it was saved
   if (inventory && !confirm('Clear the inventory from this phone? You would need the CSV file to load it again.')) return;
-  try { await kv('del', 'inventory'); setInventory(null, null, 'Inventory cleared.'); }
-  catch (e) { invError = 'Could not clear the inventory: it is still saved on this phone (' + reason(e) + ').'; status(invError); showInventoryInfo(); }
+  try { await kv('del', 'inventory'); setInventory(null, null, 'Inventory cleared'); }
+  catch (e) { invError = 'Could not clear the inventory: it is still saved on this phone (' + reason(e) + ').'; showInventoryInfo(); }
 });
 $('reset').addEventListener('click', () => { detections.clear(); log.length = 0; skipped = 0; t0 = performance.now(); render(); });
 $('copy').addEventListener('click', async () => {
@@ -477,7 +488,7 @@ $('copy').addEventListener('click', async () => {
     screenLock: !navigator.wakeLock ? 'unsupported' : wakeLock ? 'held' : 'not held', cameraRestarts: restarts,
     inventoryContainers: inventory ? inventory.size : 0, // inventory contents are never included in the log
     detections: [...detections.values()].map((d) => { const i = describe(d); return { ...d, inInventory: i ? !i.unknown : null }; }), ocrFrames: log.slice(-60) }, null, 1);
-  try { await navigator.clipboard.writeText(text); status('Log copied.'); } catch { status('Copy blocked by browser.'); }
+  try { await navigator.clipboard.writeText(text); status('Log copied'); } catch { status('Copy blocked by the browser'); }
 });
 // ---- Find mode -------------------------------------------------------------------
 // Pick a chemical (by name, CAS or tag), then scan until a bottle that matches is seen.
@@ -509,7 +520,7 @@ function confetti() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const cv = $('confetti'), ctx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1);
   cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
-  const W = cv.width, H = cv.height, colors = ['#3ddc97', '#58a6ff', '#ffb454', '#ff6b9d', '#ffe66d', '#b388ff'];
+  const W = cv.width, H = cv.height, colors = ['#1d6b47', '#2f9e69', '#8fd1b0', '#f7f6f1', '#e8ad63'];
   const bits = Array.from({ length: 150 }, () => ({
     x: W * 0.5 + (Math.random() - 0.5) * W * 0.3, y: H * 0.3,
     vx: (Math.random() - 0.5) * 15 * dpr, vy: (-6 - Math.random() * 11) * dpr, g: (0.28 + Math.random() * 0.16) * dpr,
@@ -548,8 +559,8 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 function targetInfo(t) {
   const n = t.containers.length;
-  return [t.casLabel, n ? plural(n, 'container') + ' in inventory' : '', whereOf(t.containers) && 'Try: ' + whereOf(t.containers), t.rule,
-    mode === 'fast' && t.cas.size && 'Fast mode reads tags only, so a bottle with no tag will not be found.'].filter(Boolean).join(' · ');
+  return [t.casLabel, n > 1 ? plural(n, 'container') : '', whereOf(t.containers), t.rule,
+    mode === 'fast' && t.cas.size && 'Fast mode misses untagged bottles'].filter(Boolean).join(' · ');
 }
 
 function setTarget(t) {
@@ -559,15 +570,12 @@ function setTarget(t) {
   detections.clear(); render();
   $('stage').classList.remove('found'); $('found').classList.remove('show');
   resumeCamera(); // in case the camera was lost while a FOUND frame was frozen
-  $('findBtn').classList.toggle('on', !!t);
-  $('findLabel').textContent = t ? 'Looking for: ' + t.label : 'Find a chemical — name or CAS';
+  status('');
   $('targetCard').classList.toggle('show', !!t);
+  $('startTarget').hidden = !t;
   if (t) {
-    $('tgtName').textContent = 'Looking for: ' + t.label;
+    $('tgtName').textContent = $('startTargetName').textContent = 'Finding ' + t.label;
     $('tgtInfo').textContent = targetInfo(t);
-    status(running ? 'Scanning for ' + t.label + '…' : 'Tap “Start camera” to begin looking.');
-  } else {
-    status(running ? 'Scanning. Hold a bottle in view, tag or label facing the camera.' : 'Idle. Tap “Start camera”.');
   }
 }
 // What counts as found. A tag-number search means that one bottle. A chemical with a CAS means any bottle of it, by
@@ -576,7 +584,7 @@ function targetFromResult(r) {
   const byTag = r.kind === 'tag' || !r.cas;
   const tags = byTag ? r.containers.map((c) => c.id).filter(Boolean).map(normTag) : [];
   return { label: r.label, casLabel: r.cas || '', cas: new Set(byTag ? [] : [r.cas]), tags: new Set(tags), containers: r.containers,
-    rule: r.kind === 'tag' ? 'Only tag ' + r.tag + ' counts' : !r.cas ? 'No CAS number: found by tag only' : '' };
+    rule: r.kind === 'tag' ? 'Only tag ' + r.tag : !r.cas ? 'No CAS: tag only' : '' };
 }
 
 // Does this read identify the target? Returns { container? } or null.
@@ -597,17 +605,17 @@ function onFound(m, kind, value, frame) {
   if (kind === 'barcode') seenTags.add(normTag(value)); else casQuietUntil = performance.now() + 5000;
   celebrate();
   const c = m.container;
-  $('foundName').textContent = c ? c.name : target.label;
-  $('foundWhere').textContent = c ? [c.id, c.where, c.amount].filter(Boolean).join(' · ')
-    : 'Matched the CAS text ' + value + (whereOf(target.containers) ? ' · Try: ' + whereOf(target.containers) : '');
-  const others = target.containers.filter((x) => !c || x.id !== c.id);
-  $('foundOthers').textContent = others.length ? plural(others.length, 'other container') + (target.casLabel ? ' with this CAS' : ' of this chemical') + (whereOf(others) ? ': ' + whereOf(others) : '') : '';
+  $('foundName').textContent = c ? c.name || c.cas : target.label;
+  $('foundWhere').textContent = c ? c.where : whereOf(target.containers);
+  $('foundDetail').textContent = c ? [c.id, c.amount].filter(Boolean).join(' · ') : 'CAS ' + value + ' read from the label';
+  const others = c ? target.containers.filter((x) => x.id !== c.id) : [];
+  $('foundOthers').textContent = others.length ? '+' + others.length + ' more' + (whereOf(others) ? ': ' + whereOf(others) : '') : '';
   // Show the picture the match came from, not the live camera: reading text takes long enough for the phone to have
   // moved on to a neighbouring bottle. (toDataURL runs now, before the reader reuses this canvas.)
   $('snap').classList.toggle('boxed', frame.boxed);
   $('snap').src = frame.canvas.toDataURL('image/jpeg', 0.85);
   $('found').classList.add('show'); $('stage').classList.add('found');
-  status('Found it. Tap “Keep looking” for another, or “Done”.');
+  status('');
 }
 
 function openFind() {
@@ -618,8 +626,7 @@ function openFind() {
   setTimeout(() => $('findInput').focus(), 60);
 }
 const closeFind = () => $('findPanel').classList.remove('open');
-const findPrompt = () => (inventory ? 'Type a name, abbreviation (like DBU) or CAS number. Hyphens are optional.'
-  : 'Load your inventory (gear) to search by name. You can still type an abbreviation (like DBU) or a full CAS number.');
+const findPrompt = () => (inventory ? '' : 'No inventory: type an abbreviation or a full CAS number.');
 // "67641", "67 64 1" or "67-64-1" (also with typographic dashes) -> "67-64-1" if it is a valid CAS, else ''.
 function asCas(q) {
   const t = q.replace(/[‐-―−]/g, '-').trim();
@@ -648,17 +655,17 @@ function renderFindResults() {
   const numeric = /^[0-9\s.‐-―−-]+$/.test(q) ? q.replace(/\D/g, '') : '';
   if (q.length >= 2 && !results.length) {
     $('findHint').textContent = numeric.length >= 5 && numeric.length <= 10
-      ? 'That is not a valid CAS number (its check digit fails). Check for a typo.'
+      ? 'Not a valid CAS number: check for a typo.'
       : 'No match. Check the spelling, or type a full CAS number.';
   }
-  else $('findHint').textContent = ambiguous ? '“' + meanings[0].abbr + '” can mean more than one chemical. Check the full name and pick one.' : findPrompt();
+  else $('findHint').textContent = ambiguous ? '“' + meanings[0].abbr + '” has more than one meaning. Pick one.' : findPrompt();
   for (const r of results) {
     const li = document.createElement('li'), b = document.createElement('button');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = r.label;
     const d = document.createElement('small');
     d.textContent = r.kind === 'tag'
       ? ['Tag ' + r.tag, r.cas, r.containers[0].where].filter(Boolean).join(' · ')
-      : [r.abbr, r.cas, r.containers.length ? plural(r.containers.length, 'container') : r.abbr && inventory ? 'not in your inventory' : '', whereOf(r.containers, 1)].filter(Boolean).join(' · ');
+      : [r.abbr, r.cas, r.containers.length ? plural(r.containers.length, 'container') : r.abbr && inventory ? 'not in inventory' : '', whereOf(r.containers, 1)].filter(Boolean).join(' · ');
     b.append(n, d);
     if (ambiguous) b.dataset.pick = '1';
     b.addEventListener('click', () => { setTarget(targetFromResult(r)); closeFind(); });
@@ -666,6 +673,8 @@ function renderFindResults() {
   }
 }
 $('findBtn').addEventListener('click', openFind);
+$('findStart').addEventListener('click', openFind);
+$('startTargetClear').addEventListener('click', () => setTarget(null));
 $('closeFind').addEventListener('click', closeFind);
 $('findInput').addEventListener('input', renderFindResults);
 $('findInput').addEventListener('keydown', (e) => {
@@ -680,14 +689,16 @@ $('doneFind').addEventListener('click', () => setTarget(null));
 $('keepLooking').addEventListener('click', () => {
   endCelebration();
   scanPaused = false; matchSince = performance.now(); textReads.clear(); $('found').classList.remove('show'); $('stage').classList.remove('found');
-  status(scanMessage());
+  status('');
   resumeCamera();
 });
 
 // ---- scan mode picker ---------------------------------------------------------
 function showMode() {
-  document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
-  $('modeHint').textContent = MODES[mode].hint;
+  document.querySelectorAll('#modes button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === mode);
+    b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  });
   if (target) $('tgtInfo').textContent = targetInfo(target);
 }
 function setMode(m) {
@@ -695,6 +706,7 @@ function setMode(m) {
   mode = m;
   try { localStorage.setItem('scooba.mode', m); } catch {}
   showMode();
+  status(MODES[m].hint);
   applyMode(); // starts or stops text readers to match the new mode
 }
 document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -703,7 +715,16 @@ showMode();
 // ---- screen controls ----------------------------------------------------------
 $('gear').addEventListener('click', () => $('panel').classList.add('open'));
 $('closePanel').addEventListener('click', () => $('panel').classList.remove('open'));
-$('sheetHead').addEventListener('click', () => $('sheet').classList.toggle('open'));
+$('more').addEventListener('click', () => showEarlier(!$('sheet').classList.contains('open')));
+// Swipe up on the labels to see earlier reads, down to put them away.
+let swipeFrom = null;
+$('sheet').addEventListener('pointerdown', (e) => { swipeFrom = e.clientY; });
+$('sheet').addEventListener('pointerup', (e) => {
+  const moved = swipeFrom === null ? 0 : e.clientY - swipeFrom;
+  swipeFrom = null;
+  if (moved < -40 && detections.size > 1) showEarlier(true);
+  else if (moved > 40 && !$('dets').scrollTop) showEarlier(false);
+});
 const syncCrop = () => $('stage').classList.toggle('crop', $('useCrop').checked);
 $('useCrop').addEventListener('change', syncCrop); syncCrop();
 // Keep the camera running when the phone is rotated or the browser bars slide away.
