@@ -133,6 +133,8 @@ export class Inventory {
     const rows = parseCsv(text);
     if (!rows.length) throw new Error('That file has no rows.');
     const have = new Set(Object.keys(rows[0]).map((k) => k.toLowerCase()));
+    // The app's own check file has the required columns too, and must never replace the inventory.
+    if (have.has('result') && have.has('checked place')) throw new Error('That is a Shelf check file, not the chemical container export.');
     const missing = REQUIRED.map((k) => COLS[k]).filter((name) => !have.has(name.toLowerCase()));
     if (missing.length) throw new Error('Not the chemical container export (.csv). Missing column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.');
     const inv = new Inventory(rows.map(toContainer));
@@ -156,7 +158,7 @@ export class Inventory {
   /** Give every container with this exact Container ID a new place (in memory only). */
   move(id, place) {
     for (const c of this.byId.get(String(id).toUpperCase()) || []) {
-      Object.assign(c, { space: place.space, bench: place.bench, shelf: place.shelf, note: place.note });
+      Object.assign(c, { space: place.space, bench: place.bench || '', shelf: place.shelf || '', note: place.note });
       c.where = whereText(c);
     }
   }
