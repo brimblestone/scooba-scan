@@ -1,7 +1,8 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=200202611301835';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=200202611301835';
-import { findAbbreviation } from './src/abbrev.js?v=200202611301835';
+import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=210202612010644';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=210202612010644';
+import { findAbbreviation } from './src/abbrev.js?v=210202612010644';
+import { ShelfCheck, listPlaces, searchPlaces, placeOf, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js?v=210202612010644';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -41,6 +42,10 @@ const saveInventory = (inv, name, savedAt) => kv('put', 'inventory', { container
 let invMeta = null;  // { name, savedAt } of the loaded file, or { demo: true }
 let invError = '';   // why the last file was refused (shown until a good one is loaded)
 let restored = false; // true once the saved inventory has been looked for
+let shelf = null;     // the ShelfCheck under way, if any
+let places = null;    // the inventory's named places, listed when Shelf check is first opened
+let moves = [];       // bottles moved in Shelf check, waiting to be entered in SciShield (saved on this phone)
+let demoMoves = [];   // the same while the demo is open: kept apart and never saved
 // The inventory's size and age on the start screen; settings also names the file.
 function showInventoryInfo() {
   let text = 'No inventory loaded', file = '', warn = false;
@@ -71,11 +76,15 @@ async function loadDemo() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const inv = Inventory.fromCsv(await res.text());
     if (inventory) return; // a real file was loaded meanwhile: never replace it
+    demoMoves = [];
     setInventory(inv, { demo: true }, 'Demo loaded');
   } catch (e) { invError = 'The demo could not be loaded (' + reason(e) + ').'; showInventoryInfo(); }
 }
 function setInventory(inv, meta, label) {
   inventory = inv; invMeta = meta; invError = '';
+  if (shelf) endShelf(); // a shelf check belongs to the inventory it started with
+  places = null;
+  showMovesBtn();
   $('s-inv').textContent = inv ? String(inv.size) : 'none';
   if (label) status(label);
   showInventoryInfo();
@@ -86,6 +95,9 @@ const reason = (e) => (e && (e.message || e.name)) || String(e);
 async function loadInventoryText(text, name) {
   const inv = Inventory.fromCsv(text); // throws for a wrong file, before anything is replaced
   const savedAt = Date.now();
+  // Moves not yet in this export still apply; ones it already shows (entered in SciShield) are done.
+  const left = applyMoves(inv, moves);
+  if (left.length !== moves.length) { moves = left; await kv('put', 'moves', moves).catch(() => {}); }
   try {
     await saveInventory(inv, name, savedAt);
     setInventory(inv, { name, savedAt }, `Loaded ${inv.size} containers`);
@@ -343,6 +355,7 @@ async function ocrLane(lane, canvas) {
 // frame: the picture this was read from, { canvas, at: when it was taken, boxed: only the on-screen box }
 function record(kind, value, sub, frame) {
   if (kind === 'barcode' && TAG_FORMATS.includes(sub)) lastTagAt = performance.now();
+  if (shelf && kind === 'barcode' && !scanPaused && frame.at >= matchSince) onShelfScan(value, frame);
   if (target && !scanPaused && frame.at >= matchSince) {
     const m = evalMatch(kind, value);
     // A tag counts at once. Printed text must be read twice, from two different pictures.
@@ -388,6 +401,11 @@ function render() {
     if (info && info.cas) add(line, 'span', 'cas', info.cas);
     if (d.kind === 'cas' && d.tier === 'fuzzy') add(li, 'em', '', 'CAS? Compare with the label');
     if (info && !info.unknown && info.note) add(li, 'em', '', info.note);
+    const s = shelf && d.kind === 'barcode' ? shelf.seen.get(normTag(d.value)) : null;
+    if (s && s.status !== 'unknown') {
+      const ok = s.status === 'here' || s.status === 'moved';
+      add(li, 'em', ok ? 'ok' : 'bad', s.status === 'here' ? 'On this shelf' : s.status === 'moved' ? 'Moved here' : 'Goes in ' + placeLabel(s.home));
+    }
   }
 }
 function showEarlier(open) {
@@ -416,7 +434,7 @@ setInterval(() => {
 // Bring the number of running text readers in line with the current mode. Readers load in the background (they must
 // never delay tag scanning) and are shut down when a mode needs fewer, which frees memory and processor time.
 function applyMode() {
-  const want = () => (running ? MODES[mode].workers : 0);
+  const want = () => (running && !shelf ? MODES[mode].workers : 0); // Shelf check goes by tags alone
   while (lanes.length > want()) { const l = lanes.pop(); l.stop = true; l.worker.terminate().catch(() => {}); }
   if (lanes.length >= want() || ocrLoading) return;
   ocrLoading = true;
@@ -454,7 +472,7 @@ $('start').addEventListener('click', async () => {
     $('startScreen').style.display = 'none';
     $('stage').classList.add('running');
     running = true; t0 = performance.now();
-    status(MODES[mode].workers ? LOADING_TEXT_READER : '', 0);
+    status(MODES[mode].workers && !shelf ? LOADING_TEXT_READER : '', 0);
     keepAwake();
     barcodeLoop();  // tags are read right away...
     applyMode();    // ...while the text reader (if this mode uses one) loads in the background and joins in when ready
@@ -487,6 +505,7 @@ $('copy').addEventListener('click', async () => {
     speed: { barcodeFps: h.bfps, barcodeMsPerFrame: h.bMs, ocrMsAvgLatency: h.ocrMs, ocrFramesPerSec: h.ocrFps, skippedBlurry: skipped },
     screenLock: !navigator.wakeLock ? 'unsupported' : wakeLock ? 'held' : 'not held', cameraRestarts: restarts,
     inventoryContainers: inventory ? inventory.size : 0, // inventory contents are never included in the log
+    shelfCheck: shelf ? shelf.counts() : null, movesWaiting: pendingMoves().length,
     detections: [...detections.values()].map((d) => { const i = describe(d); return { ...d, inInventory: i ? !i.unknown : null }; }), ocrFrames: log.slice(-60) }, null, 1);
   try { await navigator.clipboard.writeText(text); status('Log copied'); } catch { status('Copy blocked by the browser'); }
 });
@@ -564,19 +583,26 @@ function targetInfo(t) {
 }
 
 function setTarget(t) {
+  if (t && shelf) endShelf(); // Find and Shelf check do not run together
   target = t; scanPaused = false; seenTags = new Set(); casQuietUntil = 0; matchSince = performance.now(); textReads.clear();
   endCelebration();
-  if (!running) $('start').textContent = t ? 'Start scanning' : 'Start camera';
   detections.clear(); render();
   $('stage').classList.remove('found'); $('found').classList.remove('show');
   resumeCamera(); // in case the camera was lost while a FOUND frame was frozen
   status('');
   $('targetCard').classList.toggle('show', !!t);
-  $('startTarget').hidden = !t;
+  showPick();
   if (t) {
-    $('tgtName').textContent = $('startTargetName').textContent = 'Finding ' + t.label;
+    $('tgtName').textContent = 'Finding ' + t.label;
     $('tgtInfo').textContent = targetInfo(t);
   }
+}
+// The start screen names what the camera will look for: a chemical (Find) or a shelf (Shelf check).
+function showPick() {
+  const text = target ? 'Finding ' + target.label : shelf ? 'Shelf check: ' + shelf.label : '';
+  $('startTarget').hidden = !text;
+  $('startTargetName').textContent = text;
+  if (!running) $('start').textContent = text ? 'Start scanning' : 'Start camera';
 }
 // What counts as found. A tag-number search means that one bottle. A chemical with a CAS means any bottle of it, by
 // tag or printed CAS. A chemical without a CAS can only be recognised by its containers' tags.
@@ -674,7 +700,7 @@ function renderFindResults() {
 }
 $('findBtn').addEventListener('click', openFind);
 $('findStart').addEventListener('click', openFind);
-$('startTargetClear').addEventListener('click', () => setTarget(null));
+$('startTargetClear').addEventListener('click', () => { if (shelf) endShelf(); else setTarget(null); });
 $('closeFind').addEventListener('click', closeFind);
 $('findInput').addEventListener('input', renderFindResults);
 $('findInput').addEventListener('keydown', (e) => {
@@ -692,6 +718,212 @@ $('keepLooking').addEventListener('click', () => {
   status('');
   resumeCamera();
 });
+
+// ---- Shelf check -------------------------------------------------------------------
+// Pick a place, then scan along it. Bottles the inventory puts there tick; one that belongs elsewhere stops the camera
+// on a red screen until it is put back or moved here. Moves wait in a list for SciShield (ChemTracker > Bulk Edit).
+const isDemo = () => !!(invMeta && invMeta.demo);
+const pendingMoves = () => (isDemo() ? demoMoves : moves);
+async function setMoves(list) {
+  if (isDemo()) demoMoves = list;
+  else {
+    moves = list;
+    try { await kv('put', 'moves', list); }
+    catch (e) { status('The SciShield list was NOT saved on this phone (' + reason(e) + ')', 8000); }
+  }
+  showMovesBtn();
+}
+function showMovesBtn() {
+  const n = pendingMoves().length;
+  document.querySelectorAll('.movesBtn').forEach((b) => { b.hidden = !n; b.textContent = 'Update SciShield: ' + plural(n, 'move'); });
+}
+
+function tone(freqs, type, len, gap) {
+  try {
+    unlockAudio();
+    freqs.forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * gap;
+      o.type = type; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.start(t); o.stop(t + len + 0.02);
+    });
+  } catch {}
+}
+const tick = () => tone([1320], 'sine', 0.08, 0);
+const buzz = () => tone([220, 165, 220, 165], 'square', 0.18, 0.2);
+
+function openShelfPicker() {
+  unlockAudio();
+  if (!inventory) { status('Load your inventory first'); return; }
+  if (inventory.noPlaces) { status('Load the export again to use Shelf check', 6000); return; }
+  places = places || listPlaces(inventory.all);
+  $('shelfInput').value = '';
+  renderShelfResults();
+  $('shelfPanel').classList.add('open');
+  setTimeout(() => $('shelfInput').focus(), 60);
+}
+const closeShelfPicker = () => $('shelfPanel').classList.remove('open');
+function renderShelfResults() {
+  const ul = $('shelfResults'); ul.textContent = '';
+  const hits = searchPlaces(places, $('shelfInput').value);
+  $('shelfHint').textContent = hits.length ? '' : 'No place by that name in the inventory.';
+  for (const p of hits) {
+    const li = document.createElement('li'), b = document.createElement('button');
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = p.label;
+    const d = document.createElement('small'); d.textContent = [p.room, plural(p.count, 'bottle')].filter(Boolean).join(' · ');
+    b.append(n, d);
+    b.addEventListener('click', () => { closeShelfPicker(); startShelf(p.place); });
+    li.append(b); ul.append(li);
+  }
+}
+
+function startShelf(place) {
+  setTarget(null);
+  shelf = new ShelfCheck(inventory, place);
+  closeWrong();
+  $('shelfDone').classList.remove('open');
+  $('shelfName').textContent = shelf.label + (shelf.room ? ' · ' + shelf.room : '');
+  $('moveHere').textContent = 'Move to ' + shelf.label + ' in inventory';
+  $('shelfCard').classList.add('show');
+  detections.clear(); render();
+  showShelfCounts(); showPick();
+  applyMode(); // the text reader is not needed: places are checked by tag
+  if (running) status('Scan along ' + shelf.label);
+}
+function endShelf() {
+  shelf = null;
+  $('shelfCard').classList.remove('show'); $('shelfDone').classList.remove('open');
+  closeWrong();
+  detections.clear(); render(); showPick();
+  applyMode();
+}
+function showShelfCounts() {
+  const n = shelf.counts(), el = $('shelfCounts');
+  el.textContent = '';
+  const parts = [[n.here, 'here'], [n.moved, 'moved'], [n.toGo, 'to go']];
+  if (n.unknown) parts.push([n.unknown, 'not in inventory']);
+  parts.forEach(([k, w], i) => { const b = document.createElement('b'); b.textContent = k; el.append(i ? ' · ' : '', b, ' ' + w); });
+}
+
+let wrongFor = null; // the container on the red screen
+function onShelfScan(value) {
+  const r = shelf.scan(value);
+  if (!r || r.repeat) return;
+  if (r.status === 'here') { tick(); if (navigator.vibrate) navigator.vibrate(40); }
+  else if (r.status === 'unknown') status('Not in inventory: ' + r.code);
+  else if (r.status === 'wrong') showWrong(r);
+  showShelfCounts();
+}
+function showWrong(r) {
+  scanPaused = true; wrongFor = r.container;
+  video.pause();
+  const c = r.container;
+  $('wrongName').textContent = c.name || c.cas || c.id;
+  $('wrongDetail').textContent = [c.id, c.cas, c.amount].filter(Boolean).join(' · ');
+  $('wrongHome').textContent = placeLabel(r.home) || 'No spot named';
+  $('wrongRoom').textContent = roomLabel(r.home.space);
+  $('wrong').classList.add('show');
+  buzz();
+  if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300]);
+  status('');
+}
+function closeWrong() {
+  wrongFor = null;
+  $('wrong').classList.remove('show');
+  resumeScan();
+}
+// Scan again after the red screen or the summary. Pictures from before cannot count.
+function resumeScan() {
+  scanPaused = false; matchSince = performance.now();
+  if (running) { video.play().catch(() => {}); resumeCamera(); }
+}
+$('putBack').addEventListener('click', () => {
+  shelf.decide(wrongFor, 'back');
+  closeWrong(); showShelfCounts(); render();
+});
+$('moveHere').addEventListener('click', async () => {
+  const c = wrongFor;
+  shelf.decide(c, 'move');
+  closeWrong();
+  const next = addMove(pendingMoves(), c, shelf.place); // before the move, so it records where the bottle was
+  // The inventory on this phone shows the new place at once, so later checks agree with it.
+  inventory.move(c.id, shelf.place); places = null;
+  if (!isDemo() && invMeta) saveInventory(inventory, invMeta.name, invMeta.savedAt).catch((e) => status('The move was NOT saved on this phone (' + reason(e) + ')', 8000));
+  await setMoves(next);
+  showShelfCounts(); render();
+  status('Added to the SciShield list');
+});
+
+function finishShelf() {
+  scanPaused = true; video.pause();
+  const s = shelf.summary();
+  $('doneTitle').textContent = shelf.label + ' checked';
+  const tally = $('tally'); tally.textContent = '';
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const bottle = (c) => { const li = el('li', '', c.name || c.cas || c.id); li.append(el('small', '', [c.id, c.amount, c.where].filter(Boolean).join(' · '))); return li; };
+  const row = (label, list, cls, item, always) => {
+    if (!list.length && !always) return;
+    if (!item || !list.length) { const t = el('div', 't ' + (cls || '')); t.append(el('span', '', label), el('b', '', String(list.length))); tally.append(t); return; }
+    const d = el('details', cls || ''), sm = el('summary');
+    sm.append(el('span', '', label), el('b', '', String(list.length)));
+    const ul = el('ul'); for (const x of list) ul.append(item(x));
+    d.append(sm, ul); tally.append(d);
+  };
+  row('On this shelf', s.here, 'ok', null, true);
+  row('Moved here', s.moved, '', bottle);
+  row('Put back', s.back, '', bottle);
+  row('Not found here', s.missing, 'warn', bottle, true);
+  row('Not in inventory', s.unknown, 'warn', (code) => el('li', '', code));
+  showMovesBtn();
+  $('shelfDone').classList.add('open');
+}
+
+function openMoves() { renderMoves(); $('movesPanel').classList.add('open'); }
+function renderMoves() {
+  const root = $('moveGroups'); root.textContent = '';
+  const list = pendingMoves();
+  if (!list.length) { const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Nothing waiting.'; root.append(p); return; }
+  for (const g of groupMoves(list)) {
+    const card = document.createElement('section'); card.className = 'mg';
+    const h = document.createElement('h3'); h.textContent = plural(g.moves.length, 'bottle') + ' to ' + g.label;
+    const dl = document.createElement('dl');
+    for (const [k, v] of placeFields(g.place)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    const ids = document.createElement('textarea'); ids.readOnly = true; ids.value = idsText(g); ids.setAttribute('aria-label', 'Container IDs for ' + g.label);
+    const names = document.createElement('div'); names.className = 'names'; names.textContent = g.moves.map((m) => m.name).join(', ');
+    const row = document.createElement('div'); row.className = 'row';
+    const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'green'; copy.textContent = 'Copy IDs';
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(ids.value); status('IDs copied: paste into Bulk Edit'); }
+      catch { ids.focus(); ids.select(); status('Copy blocked: the IDs are selected, copy them by hand'); }
+    });
+    const done = document.createElement('button'); done.type = 'button'; done.textContent = 'Saved in SciShield';
+    done.addEventListener('click', async () => {
+      if (!confirm('Take ' + plural(g.moves.length, 'move') + ' to ' + g.label + ' off this list? Only do this once they are saved in SciShield.')) return;
+      await setMoves(pendingMoves().filter((m) => !g.moves.includes(m)));
+      renderMoves();
+    });
+    row.append(copy, done);
+    card.append(h, dl, ids, names, row);
+    root.append(card);
+  }
+}
+
+$('shelfStart').addEventListener('click', openShelfPicker);
+$('shelfBtn').addEventListener('click', openShelfPicker);
+$('closeShelf').addEventListener('click', closeShelfPicker);
+$('shelfInput').addEventListener('input', renderShelfResults);
+$('shelfInput').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = $('shelfResults').querySelector('button');
+  if (first) first.click();
+});
+$('shelfFinish').addEventListener('click', finishShelf);
+$('anotherShelf').addEventListener('click', () => { endShelf(); openShelfPicker(); });
+$('shelfClose').addEventListener('click', endShelf);
+document.querySelectorAll('.movesBtn').forEach((b) => b.addEventListener('click', openMoves));
+$('closeMoves').addEventListener('click', () => $('movesPanel').classList.remove('open'));
+kv('get', 'moves').then((m) => { if (Array.isArray(m)) moves = m; showMovesBtn(); }).catch(() => {});
 
 // ---- scan mode picker ---------------------------------------------------------
 function showMode() {
