@@ -24,6 +24,7 @@ for (const f of ['tesseract.min.js.LICENSE.txt', 'worker.min.js.LICENSE.txt']) c
 copy('web/manifest.webmanifest', 'manifest.webmanifest');
 for (const i of ['icon-180.png', 'icon-192.png', 'icon-512.png', 'preview.png']) copy('web/' + i, i);
 copy('src/abbrev.js', 'src/abbrev.js');
+copy('src/batch.js', 'src/batch.js');
 copy('src/cas.js', 'src/cas.js');
 copy('src/csv.js', 'src/csv.js');
 copy('src/inventory.js', 'src/inventory.js');
@@ -43,7 +44,7 @@ console.log('Stamped build', stamp);
 // A phone can load the new page while still holding old scripts in its cache, which shows the new version number but
 // behaves like the old one. Naming the app's own scripts after the build makes a new page always fetch matching code.
 const tag = stamp.replace(/\D/g, '');
-for (const file of ['index.html', 'app.js', 'src/abbrev.js', 'src/cas.js', 'src/csv.js', 'src/inventory.js', 'src/shelf.js']) {
+for (const file of ['index.html', 'app.js', 'src/abbrev.js', 'src/batch.js', 'src/cas.js', 'src/csv.js', 'src/inventory.js', 'src/shelf.js']) {
   const p = path.join(out, file);
   const text = readFileSync(p, 'utf8')
     .replace(/(\bfrom '\.\/[\w./-]+\.js)'/g, `$1?v=${tag}'`)

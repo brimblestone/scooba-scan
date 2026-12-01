@@ -1,8 +1,9 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=210202612010644';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=210202612010644';
-import { findAbbreviation } from './src/abbrev.js?v=210202612010644';
-import { ShelfCheck, listPlaces, searchPlaces, placeOf, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js?v=210202612010644';
+import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=220202612011544';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=220202612011544';
+import { findAbbreviation } from './src/abbrev.js?v=220202612011544';
+import { ShelfCheck, listPlaces, searchPlaces, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js?v=220202612011544';
+import { emptyBatch, checkRecord, addCheck, checkCounts, batchRows, toCsv, fileName } from './src/batch.js?v=220202612011544';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -46,6 +47,8 @@ let shelf = null;     // the ShelfCheck under way, if any
 let places = null;    // the inventory's named places, listed when Shelf check is first opened
 let moves = [];       // bottles moved in Shelf check, waiting to be entered in SciShield (saved on this phone)
 let demoMoves = [];   // the same while the demo is open: kept apart and never saved
+let batch = emptyBatch();     // shelf checks finished since the last new batch (saved on this phone)
+let demoBatch = emptyBatch(); // the demo's, never saved
 // The inventory's size and age on the start screen; settings also names the file.
 function showInventoryInfo() {
   let text = 'No inventory loaded', file = '', warn = false;
@@ -76,7 +79,7 @@ async function loadDemo() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const inv = Inventory.fromCsv(await res.text());
     if (inventory) return; // a real file was loaded meanwhile: never replace it
-    demoMoves = [];
+    demoMoves = []; demoBatch = emptyBatch();
     setInventory(inv, { demo: true }, 'Demo loaded');
   } catch (e) { invError = 'The demo could not be loaded (' + reason(e) + ').'; showInventoryInfo(); }
 }
@@ -84,7 +87,7 @@ function setInventory(inv, meta, label) {
   inventory = inv; invMeta = meta; invError = '';
   if (shelf) endShelf(); // a shelf check belongs to the inventory it started with
   places = null;
-  showMovesBtn();
+  showShelfButtons();
   $('s-inv').textContent = inv ? String(inv.size) : 'none';
   if (label) status(label);
   showInventoryInfo();
@@ -505,7 +508,7 @@ $('copy').addEventListener('click', async () => {
     speed: { barcodeFps: h.bfps, barcodeMsPerFrame: h.bMs, ocrMsAvgLatency: h.ocrMs, ocrFramesPerSec: h.ocrFps, skippedBlurry: skipped },
     screenLock: !navigator.wakeLock ? 'unsupported' : wakeLock ? 'held' : 'not held', cameraRestarts: restarts,
     inventoryContainers: inventory ? inventory.size : 0, // inventory contents are never included in the log
-    shelfCheck: shelf ? shelf.counts() : null, movesWaiting: pendingMoves().length,
+    shelfCheck: shelf ? shelf.counts() : null, movesWaiting: pendingMoves().length, checksInBatch: currentBatch().checks.length,
     detections: [...detections.values()].map((d) => { const i = describe(d); return { ...d, inInventory: i ? !i.unknown : null }; }), ocrFrames: log.slice(-60) }, null, 1);
   try { await navigator.clipboard.writeText(text); status('Log copied'); } catch { status('Copy blocked by the browser'); }
 });
@@ -694,13 +697,13 @@ function renderFindResults() {
       : [r.abbr, r.cas, r.containers.length ? plural(r.containers.length, 'container') : r.abbr && inventory ? 'not in inventory' : '', whereOf(r.containers, 1)].filter(Boolean).join(' · ');
     b.append(n, d);
     if (ambiguous) b.dataset.pick = '1';
-    b.addEventListener('click', () => { setTarget(targetFromResult(r)); closeFind(); });
+    b.addEventListener('click', () => { if (!okToLeaveShelf()) return; setTarget(targetFromResult(r)); closeFind(); });
     li.append(b); ul.append(li);
   }
 }
 $('findBtn').addEventListener('click', openFind);
 $('findStart').addEventListener('click', openFind);
-$('startTargetClear').addEventListener('click', () => { if (shelf) endShelf(); else setTarget(null); });
+$('startTargetClear').addEventListener('click', () => { if (!shelf) setTarget(null); else if (okToLeaveShelf()) endShelf(); });
 $('closeFind').addEventListener('click', closeFind);
 $('findInput').addEventListener('input', renderFindResults);
 $('findInput').addEventListener('keydown', (e) => {
@@ -721,22 +724,45 @@ $('keepLooking').addEventListener('click', () => {
 
 // ---- Shelf check -------------------------------------------------------------------
 // Pick a place, then scan along it. Bottles the inventory puts there tick; one that belongs elsewhere stops the camera
-// on a red screen until it is put back or moved here. Moves wait in a list for SciShield (ChemTracker > Bulk Edit).
+// on a red screen until it is put back or moved here. Finished checks collect in a batch that is exported as one file;
+// moves also wait in a list for entering in SciShield by hand (ChemTracker > Bulk Edit).
 const isDemo = () => !!(invMeta && invMeta.demo);
 const pendingMoves = () => (isDemo() ? demoMoves : moves);
+const currentBatch = () => (isDemo() ? demoBatch : batch);
 async function setMoves(list) {
   if (isDemo()) demoMoves = list;
   else {
     moves = list;
     try { await kv('put', 'moves', list); }
-    catch (e) { status('The SciShield list was NOT saved on this phone (' + reason(e) + ')', 8000); }
+    catch (e) { status('The move list was NOT saved on this phone (' + reason(e) + ')', 8000); }
   }
-  showMovesBtn();
+  showShelfButtons();
 }
-function showMovesBtn() {
-  const n = pendingMoves().length;
-  document.querySelectorAll('.movesBtn').forEach((b) => { b.hidden = !n; b.textContent = 'Update SciShield: ' + plural(n, 'move'); });
+async function setBatch(next) {
+  if (isDemo()) demoBatch = next;
+  else batch = next;
+  showShelfButtons();
+  if (isDemo()) return;
+  try { await kv('put', 'batch', next); }
+  catch (e) { status('The check results were NOT saved on this phone (' + reason(e) + '). Export them before closing.', 8000); }
 }
+// The batch and move buttons on the start screen, the summary and the batch screen.
+function showShelfButtons() {
+  const n = pendingMoves().length, b = currentBatch(), checks = b.checks.length;
+  document.querySelectorAll('.movesBtn').forEach((el) => { el.hidden = !n; el.textContent = 'Enter ' + plural(n, 'move') + ' by hand'; });
+  // With a batch, the start screen offers only it (the batch screen has the move list).
+  if (checks) $('startMoves').hidden = true;
+  document.querySelectorAll('.batchBtn').forEach((el) => { el.hidden = !checks; el.textContent = 'Batch: ' + plural(checks, 'place') + ' checked'; });
+  document.querySelectorAll('.exportBtn').forEach((el) => (el.hidden = !checks));
+  document.querySelectorAll('.batchNote').forEach((el) => (el.textContent = !checks ? ''
+    : b.exportedAt ? exportedText(b.exportedAt) : plural(checks, 'place') + ' in this batch'));
+  $('exportNote').textContent = !checks ? '' : b.exportedAt ? exportedText(b.exportedAt) : 'Not exported yet';
+}
+const exportedText = (t) => 'Exported ' + new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// A check that has scans but was never finished is not in the batch: say so before dropping it.
+const okToLeaveShelf = () => !shelf || shelf.finished || !shelf.seen.size
+  || confirm(`${shelf.label} is not finished, so it will not be in the check file. Leave it?`);
 
 function tone(freqs, type, len, gap) {
   try {
@@ -770,9 +796,10 @@ function renderShelfResults() {
   for (const p of hits) {
     const li = document.createElement('li'), b = document.createElement('button');
     const n = document.createElement('span'); n.className = 'n'; n.textContent = p.label;
-    const d = document.createElement('small'); d.textContent = [p.room, plural(p.count, 'bottle')].filter(Boolean).join(' · ');
+    const checked = currentBatch().checks.some((c) => c.key === p.key);
+    const d = document.createElement('small'); d.textContent = [p.room, plural(p.count, 'bottle'), checked && 'checked in this batch'].filter(Boolean).join(' · ');
     b.append(n, d);
-    b.addEventListener('click', () => { closeShelfPicker(); startShelf(p.place); });
+    b.addEventListener('click', () => { if (!okToLeaveShelf()) return; closeShelfPicker(); startShelf(p.place); });
     li.append(b); ul.append(li);
   }
 }
@@ -851,31 +878,89 @@ $('moveHere').addEventListener('click', async () => {
   if (!isDemo() && invMeta) saveInventory(inventory, invMeta.name, invMeta.savedAt).catch((e) => status('The move was NOT saved on this phone (' + reason(e) + ')', 8000));
   await setMoves(next);
   showShelfCounts(); render();
-  status('Added to the SciShield list');
+  status('Move noted');
 });
 
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+// "1 move here, 1 put back"
+const answerText = (n) => [n.move && plural(n.move, 'move') + ' here', n.back && n.back + ' put back'].filter(Boolean).join(', ');
+
+// The summary of a finished check, which also adds it to the batch.
 function finishShelf() {
+  if (!shelf.seen.size && shelf.expected.length
+    && !confirm(`Nothing scanned. Add all ${plural(shelf.expected.length, 'bottle')} to the batch as not found?`)) return;
   scanPaused = true; video.pause();
-  const s = shelf.summary();
+  const record = checkRecord(shelf, pendingMoves());
+  shelf.finished = true;
+  setBatch(addCheck(currentBatch(), record));
   $('doneTitle').textContent = shelf.label + ' checked';
   const tally = $('tally'); tally.textContent = '';
-  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const bottle = (c) => { const li = el('li', '', c.name || c.cas || c.id); li.append(el('small', '', [c.id, c.amount, c.where].filter(Boolean).join(' · '))); return li; };
-  const row = (label, list, cls, item, always) => {
+  const count = checkCounts(record);
+  const bottle = (b) => {
+    const li = el('li', '', b.name || b.cas || b.id);
+    const where = b.result === 'wrong' && [b.place ? 'recorded in ' + b.place : 'no spot recorded', { move: 'move here', back: 'put back' }[b.answer]];
+    li.append(el('small', '', [b.id, b.amount, ...(where || [])].filter(Boolean).join(' · ')));
+    return li;
+  };
+  // A row of the summary; it opens to the list of bottles when there are any.
+  const row = (label, result, cls, note, always) => {
+    const list = record.bottles.filter((b) => b.result === result);
     if (!list.length && !always) return;
-    if (!item || !list.length) { const t = el('div', 't ' + (cls || '')); t.append(el('span', '', label), el('b', '', String(list.length))); tally.append(t); return; }
-    const d = el('details', cls || ''), sm = el('summary');
-    sm.append(el('span', '', label), el('b', '', String(list.length)));
-    const ul = el('ul'); for (const x of list) ul.append(item(x));
+    const name = el('span', '', label);
+    if (note) name.append(el('small', '', note));
+    const head = [name, el('b', '', String(list.length))];
+    if (!list.length) { const t = el('div', 't ' + cls); t.append(...head); tally.append(t); return; }
+    const d = el('details', cls), sm = el('summary'), ul = el('ul');
+    sm.append(...head); ul.append(...list.map(bottle));
     d.append(sm, ul); tally.append(d);
   };
-  row('On this shelf', s.here, 'ok', null, true);
-  row('Moved here', s.moved, '', bottle);
-  row('Put back', s.back, '', bottle);
-  row('Not found here', s.missing, 'warn', bottle, true);
-  row('Not in inventory', s.unknown, 'warn', (code) => el('li', '', code));
-  showMovesBtn();
+  row('Correct', 'correct', 'ok', '', true);
+  row('Wrong place', 'wrong', '', answerText(count));
+  row('Not found', 'missing', 'warn', '', true);
+  row('Not in inventory', 'unknown', 'warn');
   $('shelfDone').classList.add('open');
+}
+
+function openBatch() { renderBatch(); $('batchPanel').classList.add('open'); }
+const closeBatch = () => $('batchPanel').classList.remove('open');
+function renderBatch() {
+  const ul = $('batchList'); ul.textContent = '';
+  const { checks } = currentBatch();
+  for (const c of checks) {
+    const n = checkCounts(c), li = el('li');
+    const twice = checks.some((o) => o !== c && o.label === c.label); // the same name in two rooms
+    li.append(el('b', '', twice ? c.label + ' · ' + c.room : c.label));
+    li.append(el('small', '', [n.correct + ' correct', n.wrong && n.wrong + ' wrong', n.missing && n.missing + ' not found'].filter(Boolean).join(', ')));
+    if (n.unknown) li.append(el('small', '', plural(n.unknown, 'tag') + ' not in inventory'));
+    ul.append(li);
+  }
+}
+
+// The check file: shared from a phone (Files, AirDrop, mail), downloaded on a computer.
+async function exportBatch() {
+  const b = currentBatch();
+  if (!b.checks.length) return;
+  const now = Date.now(), name = fileName(now);
+  const file = new File([toCsv(batchRows(b, pendingMoves()))], name, { type: 'text/csv' });
+  let shared = false;
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); shared = true; }
+    catch (e) { if (e && e.name === 'AbortError') return; } // closed without choosing; any other failure: download it
+  }
+  if (!shared) {
+    const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    status('Saved ' + name);
+  }
+  if (currentBatch() === b) await setBatch({ ...b, exportedAt: now });
+}
+function newBatch() {
+  if (!currentBatch().exportedAt && !confirm('This batch has not been exported. Start a new one and lose its check results?')) return;
+  setBatch(emptyBatch());
+  if ($('shelfPanel').classList.contains('open')) renderShelfResults(); // drop its "checked in this batch" marks
+  closeBatch();
+  status('New batch');
 }
 
 function openMoves() { renderMoves(); $('movesPanel').classList.add('open'); }
@@ -887,7 +972,7 @@ function renderMoves() {
     const card = document.createElement('section'); card.className = 'mg';
     const h = document.createElement('h3'); h.textContent = plural(g.moves.length, 'bottle') + ' to ' + g.label;
     const dl = document.createElement('dl');
-    for (const [k, v] of placeFields(g.place)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of placeFields(g.place, g.needsRoom)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
     const ids = document.createElement('textarea'); ids.readOnly = true; ids.value = idsText(g); ids.setAttribute('aria-label', 'Container IDs for ' + g.label);
     const names = document.createElement('div'); names.className = 'names'; names.textContent = g.moves.map((m) => m.name).join(', ');
     const row = document.createElement('div'); row.className = 'row';
@@ -923,7 +1008,15 @@ $('anotherShelf').addEventListener('click', () => { endShelf(); openShelfPicker(
 $('shelfClose').addEventListener('click', endShelf);
 document.querySelectorAll('.movesBtn').forEach((b) => b.addEventListener('click', openMoves));
 $('closeMoves').addEventListener('click', () => $('movesPanel').classList.remove('open'));
-kv('get', 'moves').then((m) => { if (Array.isArray(m)) moves = m; showMovesBtn(); }).catch(() => {});
+document.querySelectorAll('.batchBtn').forEach((b) => b.addEventListener('click', openBatch));
+$('closeBatch').addEventListener('click', closeBatch);
+document.querySelectorAll('.exportBtn').forEach((b) => b.addEventListener('click', exportBatch));
+$('newBatch').addEventListener('click', newBatch);
+Promise.all([kv('get', 'moves'), kv('get', 'batch')]).then(([m, b]) => {
+  if (Array.isArray(m)) moves = m;
+  if (b && Array.isArray(b.checks)) batch = b;
+  showShelfButtons();
+}).catch(() => {});
 
 // ---- scan mode picker ---------------------------------------------------------
 function showMode() {

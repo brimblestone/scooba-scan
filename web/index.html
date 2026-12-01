@@ -189,13 +189,23 @@
   #tally .t.ok { border-color:var(--green); }
   #tally details { border:1px solid var(--line); border-radius:6px; padding:0 12px; }
   #tally details.warn { border-color:var(--warn); }
-  #tally summary { display:flex; justify-content:space-between; align-items:center; padding:10px 0; margin:0; font-weight:400; list-style:none; }
+  #tally summary { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; margin:0; font-weight:400; list-style:none; }
   #tally summary::-webkit-details-marker { display:none; }
+  #tally summary small { display:block; color:var(--dim); font-size:12px; }
+  #tally details.ok { border-color:var(--green); }
   #tally summary b { font-size:20px; font-variant-numeric:tabular-nums; }
   #tally ul { list-style:none; margin:0 0 10px; padding:0; display:grid; gap:6px; font-size:14px; }
   #tally li small { display:block; color:var(--dim); font:12px var(--mono); overflow-wrap:anywhere; }
-  .movesBtn { width:100%; }
-  #startScreen .movesBtn { border-color:var(--green); }
+  .movesBtn, .batchBtn, .exportBtn, #newBatch { width:100%; }
+  #startScreen .movesBtn, .batchBtn { border-color:var(--green); }
+  .batchNote, #exportNote { text-align:center; }
+  #shelfDone .exportBtn { margin-top:auto; }
+  #batchList { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+  #batchList li { background:var(--paper); color:var(--ink); border-radius:6px; padding:10px 12px; overflow-wrap:anywhere; }
+  #batchList b { display:block; font:700 17px var(--mono); }
+  #batchList small { display:block; color:#4c4a44; font-size:13px; }
+  #batchPanel .exportBtn { margin-top:auto; }
+  #newBatch { background:none; color:var(--red-hi); }
   .steps { margin:0; padding-left:22px; color:var(--dim); font-size:14px; line-height:1.6; }
   .steps b { color:var(--paper); }
   #moveGroups { display:grid; gap:12px; }
@@ -217,6 +227,7 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 20h18M3 12h18M5 20V4M19 20V4"/><rect x="8" y="6" width="3" height="6"/><rect x="13" y="15" width="3" height="5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.5"/></symbol>
 </svg>
 <div id="stage">
@@ -248,7 +259,8 @@
         <!-- Offered only while no inventory is loaded, so the demo can never replace a real one. -->
         <button type="button" id="demoBtn" hidden>Try demo</button>
       </div>
-      <button type="button" class="movesBtn" hidden></button>
+      <button type="button" class="batchBtn" hidden></button>
+      <button type="button" class="movesBtn" id="startMoves" hidden></button>
       <div class="invinfo" id="invSummary" role="status"></div>
       <a id="demoLink" href="demo.html" target="_blank" rel="noopener" hidden>Demo barcodes (open on a second screen)</a>
       <div class="privacy"><b><svg class="i"><use href="#i-lock"/></svg>Stays on this phone</b>No cloud, no account<br>One inventory file per browser</div>
@@ -341,6 +353,8 @@
       <input id="shelfInput" class="search" type="search" placeholder="Shelf, bench or room" aria-label="Find a place" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button type="button" id="closeShelf">Cancel</button>
     </div>
+    <!-- Also here, because the start screen is gone once the camera runs. -->
+    <button type="button" class="batchBtn" hidden></button>
     <div id="shelfHint" class="hint"></div>
     <ul id="shelfResults" class="results"></ul>
   </div>
@@ -348,12 +362,24 @@
   <div id="shelfDone" class="cover">
     <h2 id="doneTitle"></h2>
     <div id="tally"></div>
-    <button type="button" class="green movesBtn" hidden></button>
-    <div class="row"><button type="button" id="anotherShelf">Check another shelf</button><button type="button" id="shelfClose">Done</button></div>
+    <button type="button" class="green exportBtn" hidden><svg class="i"><use href="#i-download"/></svg>Export check file</button>
+    <div class="hint batchNote"></div>
+    <button type="button" class="movesBtn" hidden></button>
+    <div class="row"><button type="button" id="anotherShelf">Next shelf</button><button type="button" id="shelfClose">Done</button></div>
+  </div>
+
+  <!-- Every check finished since the last new batch, and the file made from them. -->
+  <div id="batchPanel" class="cover">
+    <div class="head"><h2>This batch</h2><button id="closeBatch" type="button">Done</button></div>
+    <ul id="batchList"></ul>
+    <button type="button" class="green exportBtn" hidden><svg class="i"><use href="#i-download"/></svg>Export check file</button>
+    <div class="hint" id="exportNote" role="status"></div>
+    <button type="button" class="movesBtn" hidden></button>
+    <button type="button" id="newBatch">Start new batch</button>
   </div>
 
   <div id="movesPanel" class="cover">
-    <div class="head"><h2>For SciShield</h2><button id="closeMoves" type="button">Done</button></div>
+    <div class="head"><h2>Enter by hand</h2><button id="closeMoves" type="button">Done</button></div>
     <ol class="steps"><li>ChemTracker → <b>Bulk Edit</b></li><li>Paste the IDs into <b>Container IDs</b>, then Submit</li><li>Select All → <b>Edit selected containers</b></li><li>Fill in the fields below, check the count, save</li></ol>
     <div id="moveGroups"></div>
   </div>

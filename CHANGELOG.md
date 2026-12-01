@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-12-01
+**Export a check file**: only the places you checked, not the whole inventory.
+- Each finished check joins a **batch**, kept on the phone until you start a new one. Checking a place again replaces
+  its results.
+- **Export check file** saves the batch as one CSV: wrong place (with your answer), not found, correct, and tags not in
+  the inventory. A check file cannot be loaded as the inventory by mistake.
+- The summary now reads Correct, Wrong place, Not found, Not in inventory.
+- **Update SciShield** is now **Enter moves by hand**, and asks only for Specific Location Note, plus the room when it
+  changes.
+- A place recorded under Bench or Shelf and one with the same name in the note are now one place, named as written
+  (a bench called "Pat Bench" no longer shows as "Bench Pat Bench"). Moves are always written as a note.
+- Leaving a check you have not finished now asks first, and so does finishing one with nothing scanned.
+
 ## 2.1.0 — 2026-12-01
 **Shelf check**: check a whole shelf against the inventory.
 - Pick a place from the places your inventory names (searchable, with bottle counts), then scan along it. Bottles

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Inventory } from '../src/inventory.js';
-import { ShelfCheck, listPlaces, searchPlaces, placeOf, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from '../src/shelf.js';
+import { ShelfCheck, listPlaces, searchPlaces, placeOf, placeKey, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from '../src/shelf.js';
 
 // Made-up containers. Places are named in the note; one only has a bench.
 const CSV = 'Chemical Name,CAS Number,Location (space),Bench,Shelf,Specific Location Note,Container ID\n' +
@@ -17,11 +17,11 @@ const at = (i, label, room) => listPlaces(i.all).find((p) => p.label.toLowerCase
 test('places: case and spaces ignored, rooms kept apart, unnamed spots left out', () => {
   const places = listPlaces(inv().all);
   assert.deepEqual(places.map((p) => [p.label, p.room, p.count]), [
-    ['Top shelf', 'Room 101', 2], ['Bench Pat Bench', 'Room 101', 1], ['Cabinet B', 'Room 101', 1], ['Top shelf', 'Room 202', 1],
+    ['Top shelf', 'Room 101', 2], ['Cabinet B', 'Room 101', 1], ['Pat Bench', 'Room 101', 1], ['Top shelf', 'Room 202', 1],
   ]);
   assert.deepEqual(searchPlaces(places, 'cabinet b').map((p) => p.label), ['Cabinet B']);
   assert.deepEqual(searchPlaces(places, 'top').map((p) => p.label), ['Top shelf', 'Top shelf']);
-  assert.deepEqual(searchPlaces(places, 'b').map((p) => p.label), ['Bench Pat Bench', 'Cabinet B']); // starts-with first
+  assert.deepEqual(searchPlaces(places, 'b').map((p) => p.label), ['Cabinet B', 'Pat Bench']); // starts-with first
   assert.deepEqual(searchPlaces(places, '202').map((p) => p.room), ['Room 202']);
   assert.equal(searchPlaces(places, '').length, 4);
 });
@@ -31,7 +31,22 @@ test('place names and the SciShield fields to fill in', () => {
   assert.equal(roomLabel('Demo Lab'), 'Demo Lab');
   assert.equal(placeLabel(placeOf({ bench: 'A', shelf: '2' })), 'Bench A, shelf 2');
   assert.equal(placeLabel(placeOf({ bench: 'A', note: 'freezer' })), 'freezer'); // the note wins
-  assert.deepEqual(placeFields(placeOf({ space: 'Test Hall - 101', note: 'Cabinet B' })), [['Location (space)', 'Test Hall - 101'], ['Specific Location Note', 'Cabinet B']]);
+  assert.equal(placeLabel({ bench: 'Pat Bench' }), 'Pat Bench');
+  assert.deepEqual(placeFields({ space: 'Test Hall - 101', note: 'Cabinet B' }), [['Location (space)', 'Test Hall - 101'], ['Specific Location Note', 'Cabinet B']]);
+  assert.deepEqual(placeFields({ space: 'Test Hall - 101', bench: 'A' }, false), [['Specific Location Note', 'Bench A']]); // always as a note
+});
+
+test('a Bench-only place and the same name in the note are one place', () => {
+  const bench = { space: 'Test Hall - 101', bench: 'Pat Bench', note: '' };
+  const noted = { space: 'Test Hall - 101', bench: 'old value', note: 'pat bench' };
+  assert.equal(placeKey(bench), placeKey(noted));
+});
+
+test('notes the helper writes: a checked date is ignored, "Not found" is no place', () => {
+  assert.equal(placeLabel({ note: 'Cabinet B (checked 2026-12-01)' }), 'Cabinet B');
+  assert.equal(placeLabel({ note: 'Cabinet B (checked 2026-11-01) (checked 2026-12-01)' }), 'Cabinet B');
+  assert.equal(placeLabel({ note: 'Not found 2026-12-01, was Cabinet B', bench: 'A' }), '');
+  assert.equal(placeLabel({ note: 'Cabinet (checked monthly)' }), 'Cabinet (checked monthly)'); // only a date counts
 });
 
 test('shelf check sorts scans into here, wrong and unknown', () => {
@@ -72,6 +87,7 @@ test('moves: grouped per place, IDs for Bulk Edit, applied and dropped once the 
   const groups = groupMoves(moves);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].label, 'Cabinet B');
+  assert.equal(groups[0].needsRoom, true); // Anisole comes from Room 202
   assert.equal(idsText(groups[0]), '0000090004,0000090001');
   // Applying moves the bottles in memory, so a later check of Cabinet B expects them there.
   assert.equal(applyMoves(i, moves).length, 2);

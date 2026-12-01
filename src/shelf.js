@@ -5,27 +5,49 @@ import { normTag } from './inventory.js';
 
 const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 
+// Notes the SciShield helper writes: "C7 (checked 2026-12-01)" is still the place C7, and
+// "Not found 2026-12-01, was C7" is no place at all.
+const CHECKED = /(\s*\(checked \d{4}-\d{2}-\d{2}\))+$/i;
+const NOT_FOUND = /^not found \d{4}-\d{2}-\d{2}\b/i;
+
+// The name of the spot in the room: the "Specific Location Note", or the Bench and Shelf when there is no note
+// ("A" reads "Bench A"; a value that already says bench is used as it is).
+function spotName(c) {
+  const note = String(c.note ?? '').trim();
+  if (NOT_FOUND.test(note)) return '';
+  const plain = note.replace(CHECKED, '').trim();
+  if (plain) return plain;
+  const named = (value, word, prefix) => {
+    const v = String(value ?? '').trim();
+    return !v || v.toLowerCase().includes(word) ? v : prefix + v;
+  };
+  return [named(c.bench, 'bench', 'Bench '), named(c.shelf, 'shelf', 'shelf ')].filter(Boolean).join(', ');
+}
+
 /**
- * Where a container lives, as the SciShield fields. The lab names places in "Specific Location Note"; Bench and Shelf
- * only count when a container has no note.
+ * Where a container lives: { space (the room), note (the spot's name) }. Moves write only "Specific Location Note"
+ * (and the room), so a spot recorded under Bench and one written in the note with the same name are one place.
  */
 export function placeOf(c) {
-  const note = String(c.note ?? '').trim();
-  return { space: String(c.space ?? '').trim(), bench: note ? '' : String(c.bench ?? '').trim(), shelf: note ? '' : String(c.shelf ?? '').trim(), note };
+  return { space: String(c.space ?? '').trim(), note: spotName(c) };
 }
 /** Two places are the same when these match (case and extra spaces ignored). */
-export const placeKey = (p) => [p.space, p.note, p.bench, p.shelf].map(norm).join('|');
-const samePlace = (c, key) => placeKey(placeOf(c)) === key;
-/** The short name of a place: its note, or its bench and shelf. '' when the inventory names no spot in the room. */
-export const placeLabel = (p) => p.note || [p.bench && 'Bench ' + p.bench, p.shelf && 'shelf ' + p.shelf].filter(Boolean).join(', ');
+export function placeKey(p) {
+  const q = placeOf(p);
+  return [q.space, q.note].map(norm).join('|');
+}
+const samePlace = (c, key) => placeKey(c) === key;
+/** The name of a place. '' when the inventory names no spot in the room. */
+export const placeLabel = (p) => placeOf(p).note;
 /** "Science Hall - 101" -> "Room 101"; anything else is shown as written. */
 export function roomLabel(space) {
   const m = /\s-\s*(\S+)$/.exec(space || '');
   return m ? 'Room ' + m[1] : space || '';
 }
-/** The SciShield fields to fill in to move a container to this place, in the order the Bulk Edit form shows them. */
-export function placeFields(p) {
-  return [['Location (space)', p.space], ['Bench', p.bench], ['Shelf', p.shelf], ['Specific Location Note', p.note]].filter(([, v]) => v);
+/** The SciShield fields to fill in to move containers to this place; the room only when it changes. */
+export function placeFields(p, withRoom = true) {
+  const q = placeOf(p);
+  return [['Location (space)', withRoom ? q.space : ''], ['Specific Location Note', q.note]].filter(([, v]) => v);
 }
 
 /** Every named place in the inventory with its container count, most bottles first. */
@@ -59,7 +81,7 @@ export function searchPlaces(places, query, limit = 30) {
 const TAG_LIKE = /^[0-9]{5,11}$/;
 
 export class ShelfCheck {
-  /** inventory: an Inventory; place: { space, bench, shelf, note } */
+  /** inventory: an Inventory; place: { space, note } */
   constructor(inventory, place) {
     this.inventory = inventory;
     this.place = placeOf(place);
@@ -123,19 +145,26 @@ export class ShelfCheck {
 }
 
 // ---- moves waiting to be entered in SciShield ------------------------------------------------------------------
-// A move: { id, name, to: { space, bench, shelf, note }, from: 'where it was', at: timestamp }
+// A move: { id, name, to: { space, note }, from: 'where it was', fromSpace, fromPlace, at: timestamp }
+// "from" stays what SciShield still has, however often the bottle is moved before the move is entered there.
+// Moves saved by 2.1.0 have no fromSpace or fromPlace.
 
 /** Add a move (replacing an earlier one for the same container). Returns a new list. */
 export function addMove(moves, container, to, at = Date.now()) {
-  return [...moves.filter((m) => m.id !== container.id), { id: container.id, name: container.name || container.cas || container.id, to: placeOf(to), from: container.where, at }];
+  const earlier = moves.find((m) => m.id === container.id);
+  const was = earlier
+    ? { from: earlier.from, fromSpace: earlier.fromSpace, fromPlace: earlier.fromPlace }
+    : { from: container.where, fromSpace: container.space ?? '', fromPlace: placeLabel(container) };
+  return [...moves.filter((m) => m !== earlier), { id: container.id, name: container.name || container.cas || container.id, to: placeOf(to), ...was, at }];
 }
 
-/** Moves grouped by where they go, as SciShield needs one Bulk Edit per place. */
+/** Moves grouped by where they go, as SciShield needs one Bulk Edit per place. needsRoom: some come from another room. */
 export function groupMoves(moves) {
   const map = new Map();
   for (const m of moves) {
     const key = placeKey(m.to);
-    const g = map.get(key) || map.set(key, { key, place: m.to, label: placeLabel(m.to), room: roomLabel(m.to.space), moves: [] }).get(key);
+    const g = map.get(key) || map.set(key, { key, place: placeOf(m.to), label: placeLabel(m.to), room: roomLabel(m.to.space), needsRoom: false, moves: [] }).get(key);
+    g.needsRoom ||= m.fromSpace === undefined || norm(m.fromSpace) !== norm(g.place.space);
     g.moves.push(m);
   }
   return [...map.values()];
@@ -153,6 +182,6 @@ export function applyMoves(inventory, moves) {
     const rows = inventory.byId.get(String(m.id).toUpperCase()) || [];
     return rows.length && !rows.every((c) => samePlace(c, placeKey(m.to)));
   });
-  for (const m of left) inventory.move(m.id, m.to);
+  for (const m of left) inventory.move(m.id, placeOf(m.to));
   return left;
 }
