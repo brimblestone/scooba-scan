@@ -27,6 +27,7 @@ copy('src/abbrev.js', 'src/abbrev.js');
 copy('src/cas.js', 'src/cas.js');
 copy('src/csv.js', 'src/csv.js');
 copy('src/inventory.js', 'src/inventory.js');
+copy('src/shelf.js', 'src/shelf.js');
 copy('node_modules/zxing-wasm/dist/iife/reader/index.js', 'vendor/zxing-wasm/iife/reader/index.js');
 copy('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm', 'vendor/zxing-wasm/reader/zxing_reader.wasm');
 copy('node_modules/tesseract.js/dist/tesseract.min.js', 'vendor/tesseract/tesseract.min.js');
@@ -42,7 +43,7 @@ console.log('Stamped build', stamp);
 // A phone can load the new page while still holding old scripts in its cache, which shows the new version number but
 // behaves like the old one. Naming the app's own scripts after the build makes a new page always fetch matching code.
 const tag = stamp.replace(/\D/g, '');
-for (const file of ['index.html', 'app.js', 'src/abbrev.js', 'src/cas.js', 'src/csv.js', 'src/inventory.js']) {
+for (const file of ['index.html', 'app.js', 'src/abbrev.js', 'src/cas.js', 'src/csv.js', 'src/inventory.js', 'src/shelf.js']) {
   const p = path.join(out, file);
   const text = readFileSync(p, 'utf8')
     .replace(/(\bfrom '\.\/[\w./-]+\.js)'/g, `$1?v=${tag}'`)

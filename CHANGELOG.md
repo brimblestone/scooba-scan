@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0 — 2026-12-01
+**Shelf check**: check a whole shelf against the inventory.
+- Pick a place from the places your inventory names (searchable, with bottle counts), then scan along it. Bottles
+  that belong there tick; the count of bottles still to find goes down.
+- A bottle that belongs elsewhere stops the camera on a red screen with its proper place. **Put it back**, or
+  **Move** it here in the inventory.
+- **Finish** lists what was found, moved, put back, never scanned, and not in the inventory.
+- **Update SciShield** lists the moves by place, with the Container IDs to paste into ChemTracker's Bulk Edit and the
+  fields to fill in. The list is kept on the phone until you mark it saved, or load an export that already has it.
+- The inventory now keeps location as its parts (room, bench, shelf, note). An inventory saved by an older version
+  needs the export loaded again before Shelf check can use it.
+
 ## 2.0.0 — 2026-11-30
 A shorter, redesigned interface that looks like a bottle label: white tags with black type, one deep green.
 - **More camera view.** The latest read is a small label; swipe up (or tap "earlier reads") for older ones. The idle

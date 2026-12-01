@@ -73,6 +73,7 @@ writeFileSync('web/demo.html', `<!doctype html>
     <li>Tap <strong>Try demo</strong>, then <strong>Start camera</strong></li>
     <li>Scan a label below, from this screen or a printout</li>
     <li>Tap <strong>Find</strong>, search <strong>DBU</strong>, and scan down the page</li>
+    <li>Or tap <strong>Shelf check</strong>, pick <strong>Bench A, shelf 1</strong>, and scan them all</li>
   </ol>
 </div>
 <p class="note">All made up. Scan one at a time.</p>

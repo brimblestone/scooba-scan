@@ -27,7 +27,7 @@
 <style>
   /* A bottle label: white tags with black type over the camera; one deep green for Find, Found and privacy. */
   :root { --ink:#0d0d0d; --ink2:#1b1b19; --line:#43433e; --paper:#f7f6f1; --dim:#aaa69c; --green:#1d6b47; --on-green:#d9ede2;
-          --warn:#e8ad63; --warn-ink:#7a4700; --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          --warn:#e8ad63; --warn-ink:#7a4700; --red:#a32d2d; --red-hi:#f09595; --red-ink:#501313; --mono:ui-monospace, "SF Mono", Menlo, Consolas, monospace;
           --top:env(safe-area-inset-top, 0px); --bottom:env(safe-area-inset-bottom, 0px); color-scheme:dark; }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
@@ -131,9 +131,9 @@
   @media (prefers-reduced-motion: reduce) { #found.show { animation:none; } }
 
   /* Settings and Find cover the screen */
-  #panel, #findPanel { position:absolute; z-index:6; inset:0; display:none; flex-direction:column; gap:10px; background:var(--ink); padding:calc(var(--top) + 12px) 16px calc(var(--bottom) + 16px); overflow-y:auto; }
-  #panel.open, #findPanel.open { display:flex; }
-  #panel > * { flex:none; }
+  #panel, #findPanel, .cover { position:absolute; z-index:6; inset:0; display:none; flex-direction:column; gap:10px; background:var(--ink); padding:calc(var(--top) + 12px) 16px calc(var(--bottom) + 16px); overflow-y:auto; }
+  #panel.open, #findPanel.open, .cover.open { display:flex; }
+  #panel > *, .cover > * { flex:none; }
   .head { display:flex; justify-content:space-between; align-items:center; }
   h2 { margin:0; font-size:22px; letter-spacing:-.01em; }
   h3 { margin:14px 0 0; font-size:14px; color:var(--dim); }
@@ -146,14 +146,67 @@
   .links { display:flex; flex-wrap:wrap; column-gap:18px; margin-top:8px; }
   .links a { padding:10px 0; }
   #build { color:var(--dim); font:12px var(--mono); margin-top:auto; }
-  #findInput { flex:1; min-width:0; height:48px; font:inherit; font-size:17px; padding:0 12px; border:0; border-radius:6px; background:var(--paper); color:var(--ink); caret-color:var(--green); color-scheme:light; }
-  #findInput::placeholder { color:#5f5c55; }
-  #findHint { color:var(--dim); font-size:13px; }
-  #findHint:empty { display:none; }
-  #findResults { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
-  #findResults button { width:100%; display:grid; justify-content:stretch; gap:2px; text-align:left; padding:10px 12px; border:0; background:var(--paper); color:var(--ink); font-weight:400; overflow-wrap:anywhere; }
-  #findResults .n { font-weight:700; font-size:17px; }
-  #findResults small { color:#4c4a44; font-size:13px; }
+  #findInput, .search { flex:1; min-width:0; height:48px; font:inherit; font-size:17px; padding:0 12px; border:0; border-radius:6px; background:var(--paper); color:var(--ink); caret-color:var(--green); color-scheme:light; }
+  #findInput::placeholder, .search::placeholder { color:#5f5c55; }
+  #findHint, .hint { color:var(--dim); font-size:13px; }
+  #findHint:empty, .hint:empty { display:none; }
+  #findResults, .results { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+  #findResults button, .results button { width:100%; display:grid; justify-content:stretch; gap:2px; text-align:left; padding:10px 12px; border:0; background:var(--paper); color:var(--ink); font-weight:400; overflow-wrap:anywhere; }
+  #findResults .n, .results .n { font-weight:700; font-size:17px; }
+  #findResults small, .results small { color:#4c4a44; font-size:13px; }
+  .results .n { font-family:var(--mono); }
+
+  /* Shelf check */
+  #shelfCard { display:none; margin:0 8px; padding:8px 4px 8px 12px; border:2px solid var(--paper); border-radius:6px; background:rgba(13,13,13,.9); }
+  #shelfCard.show { display:grid; grid-template-columns:1fr auto; column-gap:8px; align-items:center; }
+  #shelfCard .t1 { font:700 17px var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #shelfCard .t2 { color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums; grid-column:1; }
+  #shelfCard .t2 b { color:var(--paper); }
+  #shelfCard button { grid-column:2; grid-row:1 / span 2; min-height:40px; }
+  #shelfBtn { flex:none; padding:0 10px; }
+  #dets em.ok { color:var(--green); }
+  #dets em.bad { color:var(--red); }
+  #flash.red { border-color:var(--red-hi); }
+  #wrong { display:none; position:absolute; z-index:5; inset:0; flex-direction:column; gap:6px; background:var(--red); border:8px solid var(--red-hi); padding:calc(var(--top) + 18px) 18px calc(var(--bottom) + 16px); }
+  #wrong.show { display:flex; }
+  #wrong .big { display:flex; align-items:center; gap:10px; font-size:32px; font-weight:800; letter-spacing:-.02em; }
+  #wrong .big svg.i { width:36px; height:36px; }
+  #wrong .nm { font-size:22px; font-weight:700; overflow-wrap:anywhere; }
+  #wrong .dt { font:13px var(--mono); opacity:.9; overflow-wrap:anywhere; }
+  #wrong .home { display:grid; margin-top:10px; background:var(--paper); color:var(--red-ink); border-radius:6px; padding:12px 14px; }
+  #wrong .home b { font:800 34px/1.1 var(--mono); overflow-wrap:anywhere; }
+  #wrong .home small { font-size:14px; }
+  #wrong .col { margin-top:auto; display:grid; gap:8px; }
+  #wrong button { min-height:54px; font-size:17px; }
+  #putBack { background:var(--paper); border-color:var(--paper); color:var(--ink); }
+  #moveHere { background:none; border:2px solid var(--red-hi); overflow-wrap:anywhere; }
+  @media (prefers-reduced-motion: no-preference) { #wrong.show { animation:pulse .5s ease-out 2; } }
+  @keyframes pulse { 50% { border-color:var(--paper); } }
+  #shelfDone .row > * { flex:1; }
+  #tally { display:grid; gap:6px; }
+  #tally .t { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid var(--line); border-radius:6px; padding:10px 12px; }
+  #tally .t b { font-size:20px; font-variant-numeric:tabular-nums; }
+  #tally .t.ok { border-color:var(--green); }
+  #tally details { border:1px solid var(--line); border-radius:6px; padding:0 12px; }
+  #tally details.warn { border-color:var(--warn); }
+  #tally summary { display:flex; justify-content:space-between; align-items:center; padding:10px 0; margin:0; font-weight:400; list-style:none; }
+  #tally summary::-webkit-details-marker { display:none; }
+  #tally summary b { font-size:20px; font-variant-numeric:tabular-nums; }
+  #tally ul { list-style:none; margin:0 0 10px; padding:0; display:grid; gap:6px; font-size:14px; }
+  #tally li small { display:block; color:var(--dim); font:12px var(--mono); overflow-wrap:anywhere; }
+  .movesBtn { width:100%; }
+  #startScreen .movesBtn { border-color:var(--green); }
+  .steps { margin:0; padding-left:22px; color:var(--dim); font-size:14px; line-height:1.6; }
+  .steps b { color:var(--paper); }
+  #moveGroups { display:grid; gap:12px; }
+  .mg { border:2px solid var(--green); border-radius:6px; padding:12px; display:grid; gap:8px; }
+  .mg h3 { margin:0; color:var(--paper); font-size:17px; }
+  .mg dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:14px; }
+  .mg dt { color:var(--dim); }
+  .mg dd { margin:0; font-family:var(--mono); overflow-wrap:anywhere; }
+  .mg textarea { font:13px var(--mono); min-height:64px; border-radius:6px; border:1px solid var(--line); background:var(--ink2); color:var(--paper); padding:8px; resize:vertical; }
+  .mg .names { color:var(--dim); font-size:13px; }
+  .mg .row > * { flex:1; }
 </style>
 </head>
 <body>
@@ -163,6 +216,8 @@
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 20h18M3 12h18M5 20V4M19 20V4"/><rect x="8" y="6" width="3" height="6"/><rect x="13" y="15" width="3" height="5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.5"/></symbol>
 </svg>
 <div id="stage">
   <video id="video" playsinline muted autoplay></video>
@@ -186,10 +241,14 @@
       <button id="start" class="primary" type="button">Start camera</button>
       <div class="actions">
         <button type="button" class="green" id="findStart"><svg class="i"><use href="#i-search"/></svg>Find</button>
+        <button type="button" id="shelfStart"><svg class="i"><use href="#i-shelf"/></svg>Shelf check</button>
+      </div>
+      <div class="actions">
         <label class="btn"><span class="invLabel">Load CSV</span><input type="file" class="invFile" accept=".csv,text/csv,text/plain"></label>
         <!-- Offered only while no inventory is loaded, so the demo can never replace a real one. -->
         <button type="button" id="demoBtn" hidden>Try demo</button>
       </div>
+      <button type="button" class="movesBtn" hidden></button>
       <div class="invinfo" id="invSummary" role="status"></div>
       <a id="demoLink" href="demo.html" target="_blank" rel="noopener" hidden>Demo barcodes (open on a second screen)</a>
       <div class="privacy"><b><svg class="i"><use href="#i-lock"/></svg>Stays on this phone</b>No cloud, no account<br>One inventory file per browser</div>
@@ -199,10 +258,12 @@
 
   <div id="sheet">
     <div id="targetCard"><span class="t1" id="tgtName"></span><span class="t2" id="tgtInfo"></span><button id="tgtClear" type="button" aria-label="Stop looking"><svg class="i"><use href="#i-close"/></svg></button></div>
+    <div id="shelfCard"><span class="t1" id="shelfName"></span><span class="t2" id="shelfCounts"></span><button id="shelfFinish" type="button">Finish</button></div>
     <button type="button" id="more" hidden></button>
     <ul id="dets"></ul>
     <div id="dock">
       <button id="findBtn" class="green" type="button"><svg class="i"><use href="#i-search"/></svg>Find</button>
+      <button id="shelfBtn" type="button" aria-label="Shelf check"><svg class="i"><use href="#i-shelf"/></svg>Shelf</button>
       <div id="modes" role="group" aria-label="Scan mode">
         <button type="button" data-mode="fast">Fast</button>
         <button type="button" data-mode="balanced">Balanced</button>
@@ -221,6 +282,15 @@
     <div class="ot" id="foundOthers"></div>
     <div class="ot check">Check the label.</div>
     <div class="row"><button id="keepLooking" type="button">Next</button><button id="doneFind" type="button">Done</button></div>
+  </div>
+
+  <!-- Shelf check: a bottle that belongs somewhere else. Scanning stops until one of the buttons is pressed. -->
+  <div id="wrong" role="alertdialog" aria-labelledby="wrongTitle">
+    <div class="big" id="wrongTitle"><svg class="i"><use href="#i-alert"/></svg>Wrong shelf</div>
+    <div class="nm" id="wrongName"></div>
+    <div class="dt" id="wrongDetail"></div>
+    <div class="home"><small>Goes in</small><b id="wrongHome"></b><small id="wrongRoom"></small></div>
+    <div class="col"><button id="putBack" type="button">Put it back</button><button id="moveHere" type="button"></button></div>
   </div>
 
   <div id="status" role="status" hidden></div>
@@ -264,6 +334,28 @@
     </div>
     <div id="findHint"></div>
     <ul id="findResults"></ul>
+  </div>
+
+  <div id="shelfPanel" class="cover">
+    <div class="row" style="flex-wrap:nowrap">
+      <input id="shelfInput" class="search" type="search" placeholder="Shelf, bench or room" aria-label="Find a place" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button type="button" id="closeShelf">Cancel</button>
+    </div>
+    <div id="shelfHint" class="hint"></div>
+    <ul id="shelfResults" class="results"></ul>
+  </div>
+
+  <div id="shelfDone" class="cover">
+    <h2 id="doneTitle"></h2>
+    <div id="tally"></div>
+    <button type="button" class="green movesBtn" hidden></button>
+    <div class="row"><button type="button" id="anotherShelf">Check another shelf</button><button type="button" id="shelfClose">Done</button></div>
+  </div>
+
+  <div id="movesPanel" class="cover">
+    <div class="head"><h2>For SciShield</h2><button id="closeMoves" type="button">Done</button></div>
+    <ol class="steps"><li>ChemTracker → <b>Bulk Edit</b></li><li>Paste the IDs into <b>Container IDs</b>, then Submit</li><li>Select All → <b>Edit selected containers</b></li><li>Fill in the fields below, check the count, save</li></ol>
+    <div id="moveGroups"></div>
   </div>
 </div>
 

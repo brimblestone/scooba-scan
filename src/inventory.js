@@ -9,7 +9,8 @@ const COLS = {
   shelf: 'Shelf', note: 'Specific Location Note', amount: 'Amount', units: 'Units',
 };
 // The only details kept for a container (in memory and on the phone). Every other column of the file is dropped.
-const KEPT = ['id', 'cas', 'name', 'amount', 'where'];
+// space/bench/shelf/note are the parts of `where`, kept apart for Shelf check.
+const KEPT = ['id', 'cas', 'name', 'amount', 'where', 'space', 'bench', 'shelf', 'note'];
 
 // Columns a file must have to be accepted as the inventory.
 const REQUIRED = ['id', 'cas', 'name'];
@@ -48,11 +49,16 @@ export function toContainer(row) {
   // plain "500", which must not turn into "5".
   const raw = pick(row, 'amount');
   const amount = raw.includes('.') ? raw.replace(/\.?0+$/, '') || raw : raw;
-  const where = [pick(row, 'space'), pick(row, 'bench') && `bench ${pick(row, 'bench')}`, pick(row, 'shelf') && `shelf ${pick(row, 'shelf')}`, pick(row, 'note')].filter(Boolean);
+  const place = { space: pick(row, 'space').trim(), bench: pick(row, 'bench').trim(), shelf: pick(row, 'shelf').trim(), note: pick(row, 'note').trim() };
   return {
     id: pick(row, 'id'), cas: pick(row, 'cas'), name: pick(row, 'name'),
-    amount: [amount, pick(row, 'units')].filter(Boolean).join(' '), where: where.join(' · '),
+    amount: [amount, pick(row, 'units')].filter(Boolean).join(' '), where: whereText(place), ...place,
   };
+}
+
+/** A location as one line: "Room 1 · bench B2 · shelf S3 · freezer". */
+export function whereText(p) {
+  return [p.space, p.bench && `bench ${p.bench}`, p.shelf && `shelf ${p.shelf}`, p.note].filter(Boolean).join(' · ');
 }
 
 export class Inventory {
@@ -142,7 +148,17 @@ export class Inventory {
     if (!Array.isArray(list) || !list.length) throw new Error('The saved list is empty.');
     const inv = new Inventory(list.map((c) => Object.fromEntries(KEPT.map((k) => [k, String(c?.[k] ?? '')]))));
     if (!inv.byTag.size) throw new Error('The saved list has no Container IDs.');
+    // Saved by a version before Shelf check: locations are only known as one line of text.
+    inv.noPlaces = !list.some((c) => c && typeof c === 'object' && 'space' in c);
     return inv;
+  }
+
+  /** Give every container with this exact Container ID a new place (in memory only). */
+  move(id, place) {
+    for (const c of this.byId.get(String(id).toUpperCase()) || []) {
+      Object.assign(c, { space: place.space, bench: place.bench, shelf: place.shelf, note: place.note });
+      c.where = whereText(c);
+    }
   }
 
   /** Containers whose tag number matches, ignoring leading zeros (usually 0 or 1). For typed searches. */

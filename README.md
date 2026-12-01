@@ -3,9 +3,10 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 2.0.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 2.1.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
-**Find mode** helps you locate a specific chemical on the shelf.
+**Find** helps you locate a specific chemical on the shelf. **Shelf check** checks a whole shelf against the
+inventory and lists the moves to enter in SciShield.
 
 > ### No data is sent to the cloud
 > The app processes your camera images, scan results and inventory **on your device only**, and never uploads them.
@@ -20,7 +21,7 @@ looked up in your lab's inventory (name, CAS, location, amount). Labels without 
 
 <sub>The demo with made-up data. The bottles are drawings standing in for the camera view.</sub>
 
-**Not built yet:** Bulk Add / CSV export and shelf audit. See [PLAN.md](PLAN.md) for
+**Not built yet:** Bulk Add / CSV export. See [PLAN.md](PLAN.md) for
 the roadmap, [CHANGELOG.md](CHANGELOG.md) for what changed, and [MILESTONE0.md](MILESTONE0.md) for measured speed and accuracy.
 
 **Try it:** https://brimblestone.github.io/scooba-scan/ (iPhone Safari or Android Chrome, camera access required)
@@ -41,7 +42,8 @@ Nothing is uploaded and there is no backend or analytics.
 
 - The app's own files are downloaded from GitHub Pages which, like any website host, can see your connection (IP address).
 - Only the details the app shows (Container ID, CAS number, name, location, amount) are kept in this browser's storage,
-  until you clear it. The file itself and its other columns are not saved.
+  until you clear it. The file itself and its other columns are not saved. Shelf check also keeps its list of moves
+  (Container ID, name, old and new place) until you mark them saved in SciShield.
 - A Content-Security-Policy in the page tells the browser to block connections to any other site.
 - **Copy log** only copies a text report to your clipboard. It goes nowhere unless you paste and send it.
 
@@ -59,6 +61,25 @@ ends the search. The inventory CSV is needed to search by name.
 A tag-number search finds only that bottle; chemicals without a CAS are found by their tags. Check the printed label
 before taking the bottle. Scanned barcodes count as lab tags only if they are zero-padded (for example `0000012345`)
 or exactly a Container ID of six or more characters.
+
+## Shelf check
+Tap **Shelf check** and pick a place: the list holds every place your inventory names, with its bottle count, and you
+can search it (`Shelf B2`, `freezer`, a room number). A place is the container's *Specific Location Note* in its room, or
+its Bench and Shelf when there is no note; case and extra spaces are ignored. Then scan along the shelf:
+
+- A bottle the inventory puts there ticks, and the count at the bottom goes up.
+- A bottle from somewhere else stops the camera on a **red screen** that shows where it goes. **Put it back** changes
+  nothing. **Move to … in inventory** records the new place, on the phone at once and in a list for SciShield.
+- A tag that is not in the inventory is noted, without stopping.
+
+**Finish** shows what was on the shelf, what moved, and what the inventory lists there that was never scanned.
+Shelf check reads tags only, so the text reader is switched off while it runs.
+
+**Update SciShield** groups the moves by place. For each place: copy the IDs, then in SciShield's ChemTracker open
+**Bulk Edit**, paste them into *Container IDs*, Submit, Select All, **Edit selected containers**, fill in the fields
+the app shows (for example *Location (space)* and *Specific Location Note*), check the count and save. Then tap
+**Saved in SciShield** to take them off the list. Moves also drop off by themselves when you load a newer export that
+already has them. SciShield's Bulk Edit keeps a field you leave blank, so it cannot clear an old Bench or Shelf value.
 
 ## Full-screen on your phone
 The camera fills the screen. The latest read shows as a label above the buttons; swipe up for earlier ones. For a view
