@@ -3,7 +3,7 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 2.2.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 2.3.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find** helps you locate a specific chemical on the shelf. **Shelf check** checks a whole shelf against the
 inventory, exports the results as a file and lists the moves to enter in SciShield.
@@ -86,6 +86,17 @@ downloaded on a computer. It has one row per bottle: *Result* (`Wrong place`, `N
 `Not in inventory`), *Container ID*, name, CAS, amount, the place checked, the place the inventory had, your *Answer*
 (`Move here` or `Put back`) and the date. A bottle found anywhere in the batch is not listed as not found. Don't save
 over the file in a spreadsheet, which drops the leading zeros of Container IDs. **Start new batch** clears the results.
+
+**Export for SciShield** makes a second CSV, for SciShield's *Import & Edit Chemicals by Spreadsheet* (a role your lab
+must grant; the Import button is on the lab's Chemical Containers page). First choose what to write: accepted moves are
+ticked, and each of *Not found* and *Correct* can be left unchanged or given a note (`Not found 2026-12-01, was Shelf B`,
+`Shelf B (checked 2026-12-01)`, or text you type). The file has one row for each bottle to change, with *Container ID*,
+*Chemical Name*, *CAS Number*, *Building Name* and *Room Number* (only for a move into another room, split at the last
+" - " of the room name) and *Specific Location Note*. SciShield matches rows by Container ID, keeps its value for any blank
+cell, and shows a preview before you press Finish. Nothing in the file is ever an ID that is not in your inventory. The
+column names are in one place, `UPLOAD_HEADER` in [src/upload.js](src/upload.js): check them against the template that
+SciShield's Import window offers. An ID that does not match an existing container is added as a **new** container, so
+never save this file in a spreadsheet, which drops leading zeros.
 
 **Enter moves by hand** groups the moves by place. For each place: copy the IDs, then in SciShield's ChemTracker open
 **Bulk Edit**, paste them into *Container IDs*, Submit, Select All, **Edit selected containers**, fill in the fields

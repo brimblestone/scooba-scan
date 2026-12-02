@@ -1,7 +1,7 @@
 // Shelf check: pick one place from the inventory, scan the bottles there, and sort each one into
 // "belongs here", "belongs somewhere else" (put it back, or move it here in the inventory) and "not in the inventory".
 // Moves are collected for the user to enter in SciShield (ChemTracker > Bulk Edit), grouped by where they go.
-import { normTag } from './inventory.js?v=220202612011544';
+import { normTag } from './inventory.js?v=230202612022347';
 
 const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 

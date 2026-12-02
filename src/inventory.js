@@ -135,6 +135,7 @@ export class Inventory {
     const have = new Set(Object.keys(rows[0]).map((k) => k.toLowerCase()));
     // The app's own check file has the required columns too, and must never replace the inventory.
     if (have.has('result') && have.has('checked place')) throw new Error('That is a Shelf check file, not the chemical container export.');
+    if (have.has('building name') && have.has('room number') && !have.has('location (space)')) throw new Error('That is a file for uploading to SciShield, not the chemical container export.');
     const missing = REQUIRED.map((k) => COLS[k]).filter((name) => !have.has(name.toLowerCase()));
     if (missing.length) throw new Error('Not the chemical container export (.csv). Missing column' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.');
     const inv = new Inventory(rows.map(toContainer));
