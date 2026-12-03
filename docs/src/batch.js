@@ -1,6 +1,6 @@
 // The batch: every shelf check finished since the user last started a new one, and the file made from it. The file is
 // the user's record of what was checked, and what the SciShield helper reads.
-import { placeKey, placeLabel } from './shelf.js?v=230202612022347';
+import { placeKey, placeLabel } from './shelf.js?v=231202612031647';
 
 /** The words in the file's "Result" and "Answer" columns. The SciShield helper matches on them. */
 export const RESULTS = { wrong: 'Wrong place', missing: 'Not found', correct: 'Correct', unknown: 'Not in inventory' };

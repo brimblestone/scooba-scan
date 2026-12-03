@@ -1,7 +1,7 @@
 // The file for SciShield's "Import & Edit Chemicals by Spreadsheet": one row for each bottle to change, matched there by
 // Container ID. A blank cell keeps SciShield's current value, so a row carries only the Container ID, the chemical (SciShield
 // needs a name or CAS on every row), and what changes. Built from the batch's rows (see batchRows in batch.js).
-import { csvText, dateText } from './batch.js?v=230202612022347';
+import { csvText, dateText } from './batch.js?v=231202612031647';
 
 // SciShield's column names. Check them against the template that its Import window offers; this is the one place to change.
 export const UPLOAD_HEADER = ['Container ID', 'Chemical Name', 'CAS Number', 'Building Name', 'Room Number', 'Specific Location Note'];

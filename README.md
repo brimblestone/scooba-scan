@@ -3,7 +3,7 @@
 A phone-camera web app for scanning chemical bottles hands-free. It identifies a bottle by its
 **institution barcode tag** or by the **CAS number** printed on the label.
 
-**Version 2.3.0.** Point the camera at a bottle: its tag is read in a fraction of a second and
+**Version 2.3.1.** Point the camera at a bottle: its tag is read in a fraction of a second and
 looked up in your lab's inventory (name, CAS, location, amount). Labels without a tag fall back to reading the CAS number.
 **Find** helps you locate a specific chemical on the shelf. **Shelf check** checks a whole shelf against the
 inventory, exports the results as a file and lists the moves to enter in SciShield.

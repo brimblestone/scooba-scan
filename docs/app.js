@@ -1,10 +1,10 @@
 // Scooba Scan page script (loaded by index.html).
-import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=230202612022347';
-import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=230202612022347';
-import { findAbbreviation } from './src/abbrev.js?v=230202612022347';
-import { ShelfCheck, listPlaces, searchPlaces, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js?v=230202612022347';
-import { emptyBatch, checkRecord, addCheck, checkCounts, batchRows, toCsv, fileName } from './src/batch.js?v=230202612022347';
-import { defaultChoices as uploadChoices, noteFor, uploadRows, toUploadCsv, uploadName } from './src/upload.js?v=230202612022347';
+import { extractCas, isValidCas, casConfirmer } from './src/cas.js?v=231202612031647';
+import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js?v=231202612031647';
+import { findAbbreviation } from './src/abbrev.js?v=231202612031647';
+import { ShelfCheck, listPlaces, searchPlaces, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js?v=231202612031647';
+import { emptyBatch, checkRecord, addCheck, checkCounts, batchRows, toCsv, fileName } from './src/batch.js?v=231202612031647';
+import { defaultChoices as uploadChoices, noteFor, uploadRows, toUploadCsv, uploadName } from './src/upload.js?v=231202612031647';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
