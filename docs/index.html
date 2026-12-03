@@ -204,7 +204,20 @@
   #batchList li { background:var(--paper); color:var(--ink); border-radius:6px; padding:10px 12px; overflow-wrap:anywhere; }
   #batchList b { display:block; font:700 17px var(--mono); }
   #batchList small { display:block; color:#4c4a44; font-size:13px; }
-  #batchPanel .exportBtn { margin-top:auto; }
+  #batchPanel #uploadBtn { margin-top:auto; width:100%; }
+  #uploadBody { display:grid; gap:8px; }
+  #uploadWarn.warn { color:var(--warn); }
+  #uploadGo { width:100%; margin-top:auto; flex:none; }
+  .ucard { background:var(--paper); color:var(--ink); border-radius:6px; padding:10px 12px; display:grid; gap:7px; overflow-wrap:anywhere; color-scheme:light; }
+  .ucard.warn { border:3px solid var(--warn); }
+  .ucard b { font-size:15px; }
+  .ucard small { display:block; color:#4c4a44; font-size:12px; }
+  .ucard small.mono { font-family:var(--mono); font-size:12px; }
+  .ucard select, .ucard input[type=text] { width:100%; font-size:16px; background:#fff; color:var(--ink); border-color:#6b6960; }
+  .ucard .list { display:grid; gap:8px; max-height:34dvh; overflow-y:auto; }
+  .ucard ol { margin:0; padding-left:20px; display:grid; gap:2px; }
+  label.utick { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+  label.utick input { width:20px; height:20px; margin:1px 0 0; flex:none; }
   #newBatch { background:none; color:var(--red-hi); }
   .steps { margin:0; padding-left:22px; color:var(--dim); font-size:14px; line-height:1.6; }
   .steps b { color:var(--paper); }
@@ -228,6 +241,7 @@
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 20h18M3 12h18M5 20V4M19 20V4"/><rect x="8" y="6" width="3" height="6"/><rect x="13" y="15" width="3" height="5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 9l5-5 5 5M5 20h14"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.5"/></symbol>
 </svg>
 <div id="stage">
@@ -336,7 +350,7 @@
     <div class="links"><a href="help.html" target="_blank" rel="noopener">How to use</a><a href="demo.html" target="_blank" rel="noopener">Demo barcodes</a><a href="licenses.txt" target="_blank" rel="noopener">Licenses</a></div>
     <!-- Not shown; kept for Copy log. -->
     <div hidden><span id="s-cam">–</span> <span id="s-ofps">–</span> <span id="s-skip">0</span></div>
-    <div id="build" data-build="v2.2.0 2026-12-01 15:44Z">Scooba Scan</div>
+    <div id="build" data-build="v2.3.0 2026-12-02 23:47Z">Scooba Scan</div>
   </div>
 
   <div id="findPanel">
@@ -372,10 +386,19 @@
   <div id="batchPanel" class="cover">
     <div class="head"><h2>This batch</h2><button id="closeBatch" type="button">Done</button></div>
     <ul id="batchList"></ul>
-    <button type="button" class="green exportBtn" hidden><svg class="i"><use href="#i-download"/></svg>Export check file</button>
+    <button type="button" class="green" id="uploadBtn" hidden><svg class="i"><use href="#i-upload"/></svg>Export for SciShield</button>
+    <button type="button" class="exportBtn" hidden><svg class="i"><use href="#i-download"/></svg>Export check file</button>
     <div class="hint" id="exportNote" role="status"></div>
     <button type="button" class="movesBtn" hidden></button>
     <button type="button" id="newBatch">Start new batch</button>
+  </div>
+
+  <!-- Choose what to write for each group of bottles, then export the file for SciShield's spreadsheet import. -->
+  <div id="uploadPanel" class="cover">
+    <div class="head"><h2>Export for SciShield</h2><button id="closeUpload" type="button">Cancel</button></div>
+    <div id="uploadBody"></div>
+    <div class="hint" id="uploadWarn" role="status"></div>
+    <button type="button" class="green" id="uploadGo"></button>
   </div>
 
   <div id="movesPanel" class="cover">
@@ -387,6 +410,6 @@
 
 <script src="./vendor/zxing-wasm/iife/reader/index.js"></script>
 <script src="./vendor/tesseract/tesseract.min.js"></script>
-<script type="module" src="app.js?v=220202612011544"></script>
+<script type="module" src="app.js?v=230202612022347"></script>
 </body>
 </html>

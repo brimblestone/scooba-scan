@@ -1,6 +1,6 @@
 // The batch: every shelf check finished since the user last started a new one, and the file made from it. The file is
 // the user's record of what was checked, and what the SciShield helper reads.
-import { placeKey, placeLabel } from './shelf.js?v=220202612011544';
+import { placeKey, placeLabel } from './shelf.js?v=230202612022347';
 
 /** The words in the file's "Result" and "Answer" columns. The SciShield helper matches on them. */
 export const RESULTS = { wrong: 'Wrong place', missing: 'Not found', correct: 'Correct', unknown: 'Not in inventory' };
@@ -99,9 +99,10 @@ function cell(value) {
   if (/^[=@]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-/** The file's text. It starts with a byte-order mark so Excel reads accents and Greek letters correctly. */
+/** CSV text for a header and lines of values. It starts with a byte-order mark so Excel reads accents and Greek letters. */
+export const csvText = (header, lines) => '﻿' + [header, ...lines].map((line) => line.map(cell).join(',') + '\r\n').join('');
+/** The check file's text. */
 export function toCsv(rows) {
-  const lines = rows.map((r) => [RESULTS[r.result], r.id, r.name, r.cas, r.amount, r.checkedRoom, r.checkedPlace, r.room, r.place,
-    ANSWERS[r.answer] || '', dateText(r.at)]);
-  return '﻿' + [HEADER, ...lines].map((line) => line.map(cell).join(',') + '\r\n').join('');
+  return csvText(HEADER, rows.map((r) => [RESULTS[r.result], r.id, r.name, r.cas, r.amount, r.checkedRoom, r.checkedPlace, r.room, r.place,
+    ANSWERS[r.answer] || '', dateText(r.at)]));
 }

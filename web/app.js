@@ -4,6 +4,7 @@ import { Inventory, normTag, ageInDays, STALE_DAYS } from './src/inventory.js';
 import { findAbbreviation } from './src/abbrev.js';
 import { ShelfCheck, listPlaces, searchPlaces, placeLabel, roomLabel, placeFields, addMove, groupMoves, idsText, applyMoves } from './src/shelf.js';
 import { emptyBatch, checkRecord, addCheck, checkCounts, batchRows, toCsv, fileName } from './src/batch.js';
+import { defaultChoices as uploadChoices, noteFor, uploadRows, toUploadCsv, uploadName } from './src/upload.js';
 
 // Absolute URLs (relative to this page) so it works from a subfolder like user.github.io/repo/
 const abs = (p) => new URL(p, location.href).href;
@@ -754,6 +755,7 @@ function showShelfButtons() {
   if (checks) $('startMoves').hidden = true;
   document.querySelectorAll('.batchBtn').forEach((el) => { el.hidden = !checks; el.textContent = 'Batch: ' + plural(checks, 'place') + ' checked'; });
   document.querySelectorAll('.exportBtn').forEach((el) => (el.hidden = !checks));
+  $('uploadBtn').hidden = !checks;
   document.querySelectorAll('.batchNote').forEach((el) => (el.textContent = !checks ? ''
     : b.exportedAt ? exportedText(b.exportedAt) : plural(checks, 'place') + ' in this batch'));
   $('exportNote').textContent = !checks ? '' : b.exportedAt ? exportedText(b.exportedAt) : 'Not exported yet';
@@ -936,24 +938,130 @@ function renderBatch() {
   }
 }
 
-// The check file: shared from a phone (Files, AirDrop, mail), downloaded on a computer.
+// Give a file to the user: shared from a phone (Files, AirDrop, mail), downloaded on a computer.
+// Returns false when they closed the share sheet without choosing.
+async function deliver(text, name) {
+  const file = new File([text], name, { type: 'text/csv' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e && e.name === 'AbortError') return false; } // any other failure: download it
+  }
+  const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  status('Saved ' + name);
+  return true;
+}
+// The check file: every bottle of the batch, as a record.
 async function exportBatch() {
   const b = currentBatch();
   if (!b.checks.length) return;
-  const now = Date.now(), name = fileName(now);
-  const file = new File([toCsv(batchRows(b, pendingMoves()))], name, { type: 'text/csv' });
-  let shared = false;
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); shared = true; }
-    catch (e) { if (e && e.name === 'AbortError') return; } // closed without choosing; any other failure: download it
+  const now = Date.now();
+  if (await deliver(toCsv(batchRows(b, pendingMoves())), fileName(now)) && currentBatch() === b) await setBatch({ ...b, exportedAt: now });
+}
+
+// ---- Export for SciShield ------------------------------------------------------------------------------------------
+// Choose what to write for each group of bottles; the file has one row for each bottle to change, for SciShield's
+// "Import & Edit Chemicals by Spreadsheet".
+let up = null; // { rows, choices }
+function openUpload() {
+  const rows = batchRows(currentBatch(), pendingMoves());
+  up = { rows, choices: uploadChoices(rows) };
+  $('uploadPanel').querySelector('h2').textContent = 'Export for SciShield';
+  $('closeUpload').textContent = 'Cancel';
+  renderUpload();
+  $('uploadPanel').classList.add('open');
+}
+const closeUpload = () => $('uploadPanel').classList.remove('open');
+function renderUpload() {
+  const { rows, choices } = up, root = $('uploadBody'), y = $('uploadPanel').scrollTop;
+  root.textContent = '';
+  const of = (kind) => rows.filter((r) => r.result === kind);
+  const previews = []; // [element, row]: what each row would write, refreshed as choices change
+  $('uploadGo').hidden = false; $('uploadWarn').hidden = false;
+  const refresh = () => {
+    const out = uploadRows(rows, choices);
+    $('uploadGo').textContent = out.rows.length ? 'Export ' + plural(out.rows.length, 'row') : 'Nothing to export';
+    $('uploadGo').disabled = !out.rows.length;
+    const notes = [];
+    if (out.noName) notes.push(plural(out.noName, 'bottle') + ' with no name or CAS left out.');
+    if (out.noRoom.length) notes.push('Left out, room cannot be split into building and room number: ' + out.noRoom.join(', ') + '.');
+    $('uploadWarn').textContent = notes.join(' ');
+    $('uploadWarn').classList.toggle('warn', notes.length > 0);
+    for (const [element, row] of previews) element.textContent = noteFor(row, choices) || 'Type a note above';
+  };
+  const tick = (row, detail, onchange = refresh) => {
+    const box = el('input'); box.type = 'checkbox'; box.checked = choices.ticked.has(row);
+    box.addEventListener('change', () => { if (box.checked) choices.ticked.add(row); else choices.ticked.delete(row); onchange(); });
+    const label = el('label', 'utick'), text = el('span', '', row.name || row.cas || row.id);
+    text.append(detail); label.append(box, text);
+    return label;
+  };
+  const redraw = () => renderUpload();
+
+  const wrong = of('wrong');
+  if (wrong.length) {
+    const card = el('div', 'ucard'), list = el('div', 'list');
+    card.append(el('b', '', `Wrong place (${wrong.length})`), list);
+    for (const row of wrong) {
+      const moved = choices.ticked.has(row), other = row.room && row.checkedRoom && row.room !== row.checkedRoom;
+      const detail = moved ? 'Move to ' + row.checkedPlace + (other ? ' (room changes from ' + row.room + ')' : '')
+        : row.answer === 'back' ? 'You put it back: unchanged' : 'Unchanged';
+      list.append(tick(row, el('small', '', detail + ' · ' + row.id), redraw));
+    }
+    root.append(card);
   }
-  if (!shared) {
-    const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    status('Saved ' + name);
-  }
+  // Not found and Correct: choose an action for the group, then the bottles it applies to.
+  const group = (kind, title, actions) => {
+    const list = of(kind);
+    if (!list.length) return;
+    const card = el('div', 'ucard'), select = el('select');
+    select.setAttribute('aria-label', title);
+    for (const [value, label] of actions) { const o = el('option', '', label); o.value = value; select.append(o); }
+    select.value = choices[kind];
+    select.addEventListener('change', () => { choices[kind] = select.value; redraw(); });
+    card.append(el('b', '', `${title} (${list.length})`), select);
+    if (kind === 'missing' && choices.missing === 'custom') {
+      const input = el('input'); input.type = 'text'; input.value = choices.custom; input.placeholder = 'Note to write, e.g. Borrowed';
+      input.setAttribute('aria-label', 'Note to write'); input.autocomplete = 'off';
+      input.addEventListener('input', () => { choices.custom = input.value; refresh(); });
+      card.append(input);
+    }
+    if (choices[kind] !== 'leave') {
+      const box = el('div', 'list');
+      for (const row of list) { const preview = el('small', 'mono', ''); previews.push([preview, row]); box.append(tick(row, preview)); }
+      card.append(box);
+    }
+    root.append(card);
+  };
+  group('missing', 'Not found', [['leave', 'Leave unchanged'], ['note', 'Write "Not found" note'], ['custom', 'Type a note']]);
+  group('correct', 'Correct', [['leave', 'Leave unchanged'], ['date', 'Add checked date']]);
+  const unknown = of('unknown').length;
+  if (unknown) root.append(el('div', 'hint', plural(unknown, 'tag') + ' not in inventory ' + (unknown === 1 ? 'is' : 'are') + ' left out.'));
+  refresh();
+  $('uploadPanel').scrollTop = y;
+}
+async function exportUpload() {
+  const out = uploadRows(up.rows, up.choices);
+  if (!out.rows.length) return;
+  const now = Date.now(), name = uploadName(now), b = currentBatch();
+  if (!(await deliver(toUploadCsv(out.rows), name))) return;
   if (currentBatch() === b) await setBatch({ ...b, exportedAt: now });
+  // What to do with the file, and the one way it can go wrong.
+  const root = $('uploadBody'), moves = out.rows.filter((r) => r.kind === 'move').length;
+  root.textContent = '';
+  $('uploadGo').hidden = true; $('uploadWarn').hidden = true;
+  $('uploadPanel').querySelector('h2').textContent = name;
+  $('closeUpload').textContent = 'Close';
+  const steps = el('div', 'ucard'), warn = el('div', 'ucard warn');
+  steps.append(el('b', '', plural(out.rows.length, 'row') + ': ' + [moves && plural(moves, 'move'), out.rows.length - moves && plural(out.rows.length - moves, 'note')].filter(Boolean).join(', ')));
+  const list = el('ol');
+  for (const t of ['In SciShield, open your lab’s Chemical Containers page', 'Choose Import, then this file', 'Check the preview grid, then Finish']) list.append(el('li', '', t));
+  steps.append(list);
+  warn.append(el('b', '', 'Don’t open it in Excel'), el('small', '', 'Saving it there drops the zeros from Container IDs, and SciShield would add new containers instead of editing yours.'));
+  root.append(steps, warn);
+  const done = el('button', 'green', 'Done'); done.type = 'button'; done.addEventListener('click', closeUpload);
+  root.append(done);
 }
 function newBatch() {
   if (!currentBatch().exportedAt && !confirm('This batch has not been exported. Start a new one and lose its check results?')) return;
@@ -1011,6 +1119,9 @@ $('closeMoves').addEventListener('click', () => $('movesPanel').classList.remove
 document.querySelectorAll('.batchBtn').forEach((b) => b.addEventListener('click', openBatch));
 $('closeBatch').addEventListener('click', closeBatch);
 document.querySelectorAll('.exportBtn').forEach((b) => b.addEventListener('click', exportBatch));
+$('uploadBtn').addEventListener('click', openUpload);
+$('uploadGo').addEventListener('click', exportUpload);
+$('closeUpload').addEventListener('click', closeUpload);
 $('newBatch').addEventListener('click', newBatch);
 Promise.all([kv('get', 'moves'), kv('get', 'batch')]).then(([m, b]) => {
   if (Array.isArray(m)) moves = m;

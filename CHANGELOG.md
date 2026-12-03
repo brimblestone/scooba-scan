@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0 — 2026-12-02
+**Export for SciShield**: a file for SciShield's spreadsheet import, with a different note on every bottle.
+- New button on the batch screen. Choose what to write for each group: accepted moves, *Not found* (a note, or text you
+  type) and *Correct* (a checked date). Bottles left unchanged are not in the file.
+- One row for each bottle to change: Container ID, name, CAS, and the note. Building and room number are filled only
+  for a move into another room.
+- Tags that are not in the inventory are never written, and a move whose room cannot be split into building and room
+  number is left out and reported.
+- A file for uploading is refused if loaded as the inventory.
+- **Export check file** stays as the record of the whole batch.
+
 ## 2.2.0 — 2026-12-01
 **Export a check file**: only the places you checked, not the whole inventory.
 - Each finished check joins a **batch**, kept on the phone until you start a new one. Checking a place again replaces
