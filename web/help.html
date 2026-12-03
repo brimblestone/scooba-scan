@@ -7,63 +7,147 @@
 <meta name="theme-color" content="#f7f6f1">
 <title>Scooba Scan: how to use</title>
 <style>
-  :root { --ink:#0d0d0d; --paper:#f7f6f1; --green:#1d6b47; --rule:#d4d1c6; color-scheme:light; }
-  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 -apple-system, system-ui, sans-serif;
-         padding:calc(env(safe-area-inset-top, 0px) + 14px) 20px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+  /* The same bottle-label look as the app: paper, ink, one deep green. */
+  :root { --ink:#0d0d0d; --ink2:#3d3b35; --paper:#f7f6f1; --green:#1d6b47; --rule:#d4d1c6; --chip:#cfccbf; color-scheme:light;
+          --side:max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { scroll-padding-top:72px; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior:smooth; } }
+  body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.55 -apple-system, system-ui, "Segoe UI", sans-serif;
+         padding-bottom:calc(env(safe-area-inset-bottom, 0px) + 40px); -webkit-text-size-adjust:100%; }
   ::selection { background:var(--green); color:var(--paper); }
-  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
-  main { max-width:560px; margin:0 auto; }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; border-radius:3px; }
+  .wrap { max-width:37rem; margin:0 auto; padding:0 var(--side); }
   a { color:var(--green); text-underline-offset:3px; font-weight:600; }
-  h1 { font-size:30px; line-height:1.1; letter-spacing:-.025em; margin:10px 0 14px; }
-  h2 { font-size:17px; margin:20px 0 2px; padding-top:14px; border-top:2px solid var(--ink); }
-  p { margin:4px 0; }
-  .safety { border:3px solid var(--ink); border-radius:6px; padding:12px 14px; font-weight:700; }
-  .privacy { background:var(--green); color:var(--paper); border-radius:6px; padding:12px 14px; margin-top:20px; }
-  .privacy strong { display:block; }
-  details { margin-top:20px; border-top:2px solid var(--ink); }
-  summary { cursor:pointer; font-weight:700; font-size:17px; padding:12px 0; }
-  details p { margin:0 0 10px; }
-  .foot { margin-top:16px; display:flex; gap:18px; flex-wrap:wrap; }
+  svg.i { width:22px; height:22px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  header.wrap { padding-top:calc(env(safe-area-inset-top, 0px) + 10px); }
+  .back { display:inline-block; padding:8px 0; }
+  h1 { font-size:2.25rem; line-height:1.05; letter-spacing:-.03em; font-weight:800; margin:6px 0 16px; text-wrap:balance; }
+  .safety { display:flex; gap:12px; align-items:flex-start; border:3px solid var(--ink); border-radius:6px; padding:12px 14px; font-weight:700; line-height:1.4; }
+  .safety svg { margin-top:1px; }
+
+  /* Jump links: a row of small label chips that stays in view. */
+  nav { position:sticky; top:0; z-index:2; background:var(--paper); border-bottom:1px solid var(--rule); margin-top:16px; }
+  nav .wrap { display:flex; gap:6px; padding-top:8px; padding-bottom:8px; overflow-x:auto; scrollbar-width:none; }
+  nav .wrap::-webkit-scrollbar { display:none; }
+  nav a { flex:none; min-height:40px; display:flex; align-items:center; padding:0 14px; border:1px solid var(--chip); border-radius:99px; color:var(--ink); font-size:.9rem; text-decoration:none; }
+  nav a:hover { border-color:var(--ink); }
+  body:has(#scan:target) nav a[href="#scan"], body:has(#find:target) nav a[href="#find"], body:has(#shelf:target) nav a[href="#shelf"],
+  body:has(#inventory:target) nav a[href="#inventory"], body:has(#tips:target) nav a[href="#tips"] { background:var(--ink); border-color:var(--ink); color:var(--paper); }
+
+  section { margin-top:28px; border-top:3px solid var(--ink); padding-top:14px; }
+  h2 { display:flex; align-items:center; gap:10px; font-size:1.25rem; letter-spacing:-.01em; margin:0 0 8px; text-wrap:balance; }
+  h2 svg { color:var(--green); }
+  p { margin:8px 0; text-wrap:pretty; }
+  .note { color:var(--ink2); font-size:.95rem; }
+
+  /* Names of buttons in the app look like the buttons: small dark labels. */
+  .ui { display:inline-block; background:var(--ink); color:var(--paper); border-radius:5px; padding:0 7px; font-weight:600; font-size:.88em; line-height:1.55; white-space:nowrap; }
+
+  /* A word and what it means, in rows. */
+  dl.rows { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; margin:12px 0; align-items:baseline; }
+  dl.rows dt { font-weight:700; font-size:.9rem; }
+  dl.rows dt.mode { border:1px solid var(--ink); border-radius:5px; padding:0 10px; text-align:center; }
+  dl.rows dd { margin:0; color:var(--ink2); font-size:.95rem; }
+  /* Longer descriptions sit under their label, so they keep the full width. */
+  dl.stack { display:block; margin:12px 0; }
+  dl.stack dt { margin-top:14px; }
+  dl.stack dd { margin:4px 0 0; color:var(--ink2); font-size:.95rem; }
+
+  ol.steps { list-style:none; margin:10px 0; padding:0; counter-reset:step; display:grid; gap:12px; }
+  ol.steps li { counter-increment:step; display:grid; grid-template-columns:26px 1fr; gap:12px; }
+  ol.steps li::before { content:counter(step); width:26px; height:26px; margin-top:1px; border-radius:50%; background:var(--ink); color:var(--paper); font-weight:700; font-size:.82rem; display:flex; align-items:center; justify-content:center; }
+
+  .privacy { background:var(--green); color:var(--paper); border-radius:6px; padding:14px 16px; margin-top:32px; }
+  .privacy strong { display:flex; align-items:center; gap:8px; }
+  .privacy svg { width:19px; height:19px; }
+
+  details { margin-top:28px; border-top:3px solid var(--ink); }
+  summary { display:flex; align-items:center; justify-content:space-between; cursor:pointer; list-style:none; font-weight:800; font-size:1.25rem; letter-spacing:-.01em; padding:14px 0 10px; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; width:9px; height:9px; margin-right:4px; border:solid var(--ink); border-width:0 2.5px 2.5px 0; transform:rotate(45deg); transition:transform .2s cubic-bezier(.16,1,.3,1); }
+  details[open] summary::after { transform:rotate(-135deg); }
+  dl.tips { margin:0 0 6px; }
+  dl.tips dt { font-weight:700; margin-top:12px; }
+  dl.tips dd { margin:0; color:var(--ink2); font-size:.95rem; }
+
+  .foot { margin-top:22px; display:flex; gap:20px; flex-wrap:wrap; }
+  .foot a { padding:8px 0; }
 </style>
 </head>
 <body>
-<main>
-<p><a href="./">‹ Scanner</a></p>
-<h1>How to use</h1>
-<p class="safety">Check the printed label before using any chemical. Reads and inventory files can be wrong.</p>
+<!-- One drawn icon set, in the stroke of the app's own icons. -->
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></symbol>
+  <symbol id="i-shelf" viewBox="0 0 24 24"><path d="M3 20h18M3 12h18M5 20V4M19 20V4"/><rect x="8" y="6" width="3" height="6"/><rect x="13" y="15" width="3" height="5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+</svg>
 
-<h2>Scan</h2>
-<p>Tap <strong>Start camera</strong>. Point at a barcode tag or CAS number.</p>
-<p><strong>Fast</strong> tags only. <strong>Balanced</strong> tags first, then text. <strong>CAS</strong> both, slower.</p>
-<p><strong>CAS?</strong> marks a repaired read: compare it with the label.</p>
+<header class="wrap">
+  <a class="back" href="./">‹ Scanner</a>
+  <h1>How to use</h1>
+  <p class="safety"><svg class="i"><use href="#i-alert"/></svg><span>Check the printed label before using any chemical. Reads and inventory files can be wrong.</span></p>
+</header>
 
-<h2>Find</h2>
-<p>Tap <strong>Find</strong>. Type a name, abbreviation (DBU), CAS or tag. Some, like TEA, mean two things.</p>
-<p>A tag counts at once; printed CAS must be read twice. Finding nothing doesn't prove there is none.</p>
+<nav aria-label="Sections"><div class="wrap">
+  <a href="#scan">Scan</a><a href="#find">Find</a><a href="#shelf">Shelf check</a><a href="#inventory">Inventory</a><a href="#tips">Tips</a>
+</div></nav>
 
-<h2>Shelf check</h2>
-<p>Tap <strong>Shelf check</strong> and pick a place from your inventory. Scan along it: bottles that belong there tick.</p>
-<p>A bottle from somewhere else turns the screen red and shows where it goes. <strong>Put it back</strong>, or <strong>Move</strong> it here in the inventory.</p>
-<p><strong>Finish</strong> lists what was missing and adds the check to your batch. <strong>Export check file</strong> makes one CSV of every place in the batch. <strong>Start new batch</strong> clears it.</p>
-<p><strong>Export for SciShield</strong> makes a CSV of just the bottles to change, for SciShield's spreadsheet import (it needs a role from your lab). Choose what to write for each group, then upload the file and check SciShield's preview. Don't open it in Excel: that drops the zeros from Container IDs.</p>
-<p><strong>Enter moves by hand</strong> gives the IDs to paste into ChemTracker → Bulk Edit, and the fields to fill in.</p>
+<main class="wrap">
+<section id="scan">
+  <h2><svg class="i"><use href="#i-scan"/></svg>Scan</h2>
+  <p>Tap <span class="ui">Start camera</span>. Point at a barcode tag or CAS number.</p>
+  <dl class="rows"><dt class="mode">Fast</dt><dd>Tags only.</dd><dt class="mode">Balanced</dt><dd>Tags first, then text.</dd><dt class="mode">CAS</dt><dd>Both, slower.</dd></dl>
+  <p class="note"><strong>CAS?</strong> marks a repaired read: compare it with the label.</p>
+</section>
 
-<h2>Inventory</h2>
-<p>Load a CSV with <em>Chemical Name</em>, <em>CAS Number</em> and <em>Container ID</em>. One file per browser. It warns after 30 days.</p>
-<p>No file? Tap <strong>Try demo</strong> and scan the <a href="demo.html">demo barcodes</a>.</p>
+<section id="find">
+  <h2><svg class="i"><use href="#i-search"/></svg>Find</h2>
+  <p>Tap <span class="ui">Find</span>. Type a name, abbreviation (DBU), CAS or tag. Some, like TEA, mean two things.</p>
+  <p>A tag counts at once; printed CAS must be read twice. Finding nothing doesn't prove there is none.</p>
+</section>
 
-<div class="privacy"><strong>Stays on this phone</strong>Camera, scans and inventory are never uploaded. The app itself comes from GitHub Pages, which sees your IP address.</div>
+<section id="shelf">
+  <h2><svg class="i"><use href="#i-shelf"/></svg>Shelf check</h2>
+  <ol class="steps">
+    <li><span>Tap <span class="ui">Shelf check</span> and pick a place from your inventory.</span></li>
+    <li><span>Scan along it: bottles that belong there tick.</span></li>
+    <li><span>A bottle from somewhere else turns the screen red and shows where it goes. <span class="ui">Put it back</span>, or <span class="ui">Move</span> it here in the inventory.</span></li>
+    <li><span><span class="ui">Finish</span> lists what was missing and adds the check to your batch.</span></li>
+    <li><span>Open <span class="ui">Batch</span>, on the start screen and at the top of the place list, to export. <span class="ui">Start new batch</span> clears it.</span></li>
+  </ol>
+  <dl class="stack">
+    <dt><span class="ui">Export check file</span></dt><dd>One CSV of every place in the batch.</dd>
+    <dt><span class="ui">Export for SciShield</span></dt><dd>A CSV of just the bottles to change, for SciShield's spreadsheet import (it needs a role from your lab). Choose what to write for each group, then upload the file and check SciShield's preview. Don't open it in Excel: that drops the zeros from Container IDs.</dd>
+    <dt><span class="ui">Enter moves by hand</span></dt><dd>The IDs to paste into ChemTracker → Bulk Edit, and the fields to fill in.</dd>
+  </dl>
+</section>
 
-<details>
+<section id="inventory">
+  <h2><svg class="i"><use href="#i-file"/></svg>Inventory</h2>
+  <p>Load a CSV with <em>Chemical Name</em>, <em>CAS Number</em> and <em>Container ID</em>. One file per browser. It warns after 30 days.</p>
+  <p>No file? Tap <span class="ui">Try demo</span> and scan the <a href="demo.html">demo barcodes</a>.</p>
+</section>
+
+<div class="privacy"><strong><svg class="i"><use href="#i-lock"/></svg>Stays on this phone</strong>Camera, scans and inventory are never uploaded. The app itself comes from GitHub Pages, which sees your IP address.</div>
+
+<details id="tips">
   <summary>Problems and tips</summary>
-  <p><strong>Full screen:</strong> Share → Add to Home Screen. That icon keeps its own inventory.</p>
-  <p><strong>No camera:</strong> allow camera access for this site, then reload.</p>
-  <p><strong>Frozen:</strong> wait a few seconds, or tap Restart camera.</p>
-  <p><strong>Missing a new feature:</strong> close the tab or app and reopen it.</p>
-  <p><strong>Inventory gone:</strong> load the file again. If it says NOT saved, it will be lost on closing.</p>
-  <p><strong>No signal:</strong> the app needs a connection to open.</p>
-  <p><strong>Report:</strong> Settings → Copy log, and send it privately: it lists what you scanned.</p>
-  <p><strong>Your file:</strong> move it by a route your lab allows, and don't share it publicly.</p>
+  <dl class="tips">
+    <dt>Full screen</dt><dd>Share → Add to Home Screen. That icon keeps its own inventory.</dd>
+    <dt>No camera</dt><dd>Allow camera access for this site, then reload.</dd>
+    <dt>Frozen</dt><dd>Wait a few seconds, or tap Restart camera.</dd>
+    <dt>Missing a new feature</dt><dd>Close the tab or app and reopen it.</dd>
+    <dt>Inventory gone</dt><dd>Load the file again. If it says NOT saved, it will be lost on closing.</dd>
+    <dt>No signal</dt><dd>The app needs a connection to open.</dd>
+    <dt>Report</dt><dd>Settings → Copy log, and send it privately: it lists what you scanned.</dd>
+    <dt>Your file</dt><dd>Move it by a route your lab allows, and don't share it publicly.</dd>
+  </dl>
 </details>
 
 <p class="foot"><a href="./">Open the scanner</a><a href="licenses.txt">Licenses</a></p>

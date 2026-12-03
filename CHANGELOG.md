@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.1 — 2026-12-03
+A redesigned **How to use** page, in the app's own label look.
+- Jump links to Scan, Find, Shelf check, Inventory and Tips stay in view while you read, and mark the section you opened.
+- Each section has a drawn icon. Button names appear as small dark labels, like the buttons they name.
+- Shelf check is five numbered steps, and the three export buttons are explained one by one.
+- It now says where the **Batch** button is: on the start screen and at the top of the place list.
+- Problems and tips are a tidier list. The wording is otherwise unchanged.
+
 ## 2.3.0 — 2026-12-02
 **Export for SciShield**: a file for SciShield's spreadsheet import, with a different note on every bottle.
 - New button on the batch screen. Choose what to write for each group: accepted moves, *Not found* (a note, or text you

@@ -1,7 +1,7 @@
 // Lab inventory lookup: maps a scanned tag (barcode text) or CAS number to container records.
 // The inventory CSV is loaded on the device; nothing here talks to a network.
-import { parseCsv } from './csv.js?v=230202612022347';
-import { findAbbreviation } from './abbrev.js?v=230202612022347';
+import { parseCsv } from './csv.js?v=231202612031647';
+import { findAbbreviation } from './abbrev.js?v=231202612031647';
 
 // Column names of the lab's chemical-container export. Matching is case-insensitive.
 const COLS = {
